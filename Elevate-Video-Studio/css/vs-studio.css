@@ -204,3 +204,24 @@ textarea{min-height:80px;resize:vertical}
 #draftsBox .list-h:first-child{margin-top:6px}
 .audio-box{grid-column:1/-1;background:var(--ref-bg);border:1px solid var(--ref-bd);border-radius:10px;padding:12px 14px;color:var(--oak)}
 .audio-box #capProg{font-variant-numeric:tabular-nums;color:var(--brown);font-weight:700}
+
+/* Phones: the top bar fits in one row, and nothing can push the page sideways.
+   overflow-x:clip (not hidden) so the sticky top bar keeps working. */
+html,body{overflow-x:clip}
+.top .who{min-width:0}
+@media(max-width:560px){
+  .top{gap:8px;padding:10px 12px}
+  .top img{height:26px}
+  .tabs{padding:3px;gap:2px}
+  .tabs button{padding:7px 10px;font-size:13px}
+  .tabs .n{margin-left:4px;min-width:18px;line-height:18px}
+  .top .who b{display:none}
+  .top .who{font-size:12px}
+}
+/* Admin has four tabs: on phones they get their own row under the logo */
+@media(max-width:560px){
+  .top{flex-wrap:wrap}
+  #tabs{order:3;width:100%;overflow-x:auto;scrollbar-width:none}
+  #tabs::-webkit-scrollbar{display:none}
+  #tabs button{flex:1 0 auto}
+}

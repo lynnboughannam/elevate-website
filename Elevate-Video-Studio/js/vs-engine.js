@@ -86,8 +86,11 @@
       if (+l.beds) out.push(ar ? l.beds + (+l.beds === 1 ? ' غرفة نوم' : tr(l, 'bed')) : l.beds + tr(l, 'bed'));
       if (+l.baths) out.push(l.baths + tr(l, 'bath'));
     }
-    if (+l.size) out.push(l.size + ' m²');
-    if (+l.terrace) out.push(tr(l, 'terrace') + l.terrace + ' m²');
+    // In Arabic, isolate "145 m²" left-to-right so the number stays before m²
+    // instead of being pulled to the right by the surrounding Arabic text.
+    var m2 = function (n) { return ar ? '⁦' + n + ' m²⁩' : n + ' m²'; };
+    if (+l.size) out.push(m2(l.size));
+    if (+l.terrace) out.push(tr(l, 'terrace') + m2(l.terrace));
     return out;
   }
   function slotCaption(s, l) { return isAr(l) ? (s.caption_ar != null && s.caption_ar !== '' ? s.caption_ar : (s.caption || '')) : (s.caption || ''); }
@@ -348,7 +351,8 @@
       grad.addColorStop(0, 'rgba(46,31,14,0)'); grad.addColorStop(.45, 'rgba(46,31,14,.72)'); grad.addColorStop(1, 'rgba(46,31,14,.9)');
       g.globalAlpha = a; g.fillStyle = grad; g.fillRect(0, 900, W, H - 900); g.globalAlpha = 1;
       function item(i) { var p = easeOut((lt - .15 - i * .12) / .55); return { a: p * a, dy: (1 - p) * 40 }; }
-      var y = 1060, it;
+      // stacked top-down; the reference block follows whatever line ends the stack
+      var y = 1010, it, last;
       // badge
       it = item(0); g.globalAlpha = it.a;
       var rent = listing.offer === 'rent', badge = tr(listing, rent ? 'rent' : 'sale');
@@ -363,18 +367,19 @@
       put(g, R ? tn : String(tn || 'Property').toUpperCase(), X, y + 112 + it.dy, R ? { weight: 700, size: 32, color: '#E3CDB4', rtl: true } : { weight: 700, size: 26, color: '#E3CDB4', spacing: 5 });
       var head = listing.area || tn || '', hs = 104, ho = { weight: 700, size: hs, display: true, ar: R, rtl: R, color: C.off };
       while (measure(g, head, ho) > W - 2 * SAFE_X && ho.size > 60) ho.size -= 6;
-      put(g, head, X, y + 220 + it.dy, ho);
+      put(g, head, X, y + 220 + it.dy, ho); last = y + 220;
       // price (digits stay Western)
       it = item(2); g.globalAlpha = it.a;
       var price = fmtPrice(listing);
-      if (price) put(g, price, X, y + 300 + it.dy, { weight: 700, size: 60, color: C.off, rtl: R, ar: R });
+      if (price) { put(g, price, X, y + 300 + it.dy, { weight: 700, size: 60, color: C.off, rtl: R, ar: R }); last = y + 300; }
       // specs
       it = item(3); g.globalAlpha = it.a;
       var sp = specs(listing).join('   ·   ');
-      if (sp) put(g, sp, X, y + (price ? 368 : 300) + it.dy, { weight: R ? 700 : 600, size: R ? 34 : 36, color: 'rgba(250,247,243,.88)', rtl: R, ar: R });
+      if (sp) { last = y + (price ? 368 : 300); put(g, sp, X, last + it.dy, { weight: R ? 700 : 600, size: R ? 34 : 36, color: 'rgba(250,247,243,.88)', rtl: R, ar: R }); }
       g.globalAlpha = 1;
       it = item(4);
-      refBlock(g, R ? X - refWidth(g) : X, 1430 + it.dy, it.a);
+      // 44px below the last baseline clears descenders (g, y, Arabic tails)
+      refBlock(g, R ? X - refWidth(g) : X, last + 44 + it.dy, it.a);
     }
     function captionOverlay(g, caption, lt, dur, bottom) {
       if (!caption) return;

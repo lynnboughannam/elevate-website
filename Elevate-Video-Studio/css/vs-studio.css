@@ -197,3 +197,8 @@ textarea{min-height:80px;resize:vertical}
 .cue-fx .fx-play:hover{background:var(--linen)}
 .cue-fx .fx-play:focus-visible{outline:2px solid var(--brown);outline-offset:1px}
 .cue-fx .fx-play:active{background:var(--sand)}
+
+/* Drafts */
+#draftBtn{margin-top:6px}
+.list-h{font:600 15px/1.3 var(--body);color:var(--oak);margin:22px 0 10px}
+#draftsBox .list-h:first-child{margin-top:6px}

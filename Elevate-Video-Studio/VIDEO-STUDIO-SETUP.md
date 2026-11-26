@@ -92,6 +92,17 @@ Only the sound is sent for subtitles, as a small audio file made on the agent's 
 
 Without the key, talking tours still work; the agent just sees "Subtitles are not set up yet".
 
+## Saved drafts
+
+Agents can tap **Save draft** (under Preview / Submit) and come back later from **My videos → Drafts → Continue editing**. Submitting a draft removes it from the list.
+
+- **On the server** (`vs_drafts`, a few KB each): template, listing, cuts, edited subtitles, sounds, captions, music. Only the agent who saved a draft can see it; you see videos once they are submitted.
+- **On the agent's phone** (the browser's storage): the video clips. Videos are too big to keep on the free Supabase plan, so they never leave the phone.
+
+Back on the same phone, everything reopens as it was. On another phone or computer, everything except the clips comes back; the studio lists the files to add again, and when the agent picks the same file, its subtitles, cuts and settings return without transcribing again. Clearing the browser's data, or private browsing, also loses the stored clips.
+
+**One-time setup:** run `supabase/vs-drafts.sql` in Supabase → SQL Editor.
+
 ## Approval flow
 
 | Status | Who sets it | What the agent sees |

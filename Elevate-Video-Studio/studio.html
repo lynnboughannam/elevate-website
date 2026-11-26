@@ -56,6 +56,7 @@
     <h1>Build your <em>tour</em></h1>
     <p class="lead">Pick a template, fill in the listing, and drop one clip into each scene. The studio stitches them into one branded Reel, which goes to Elevate for approval.</p>
     <div id="resubBanner" class="msg info hide"></div>
+    <div id="draftBanner" class="msg info hide"></div>
 
     <div class="studio">
       <div>
@@ -137,6 +138,7 @@
           <button class="btn btn-outline" id="previewBtn" disabled>▶ Preview</button>
           <button class="btn btn-primary" id="submitBtn" disabled>Submit for approval</button>
         </div>
+        <button class="btn btn-ghost btn-block" id="draftBtn" disabled>Save draft</button>
         <div class="bar hide" id="bar"><div></div></div>
         <div class="status" id="status"></div>
         <p class="small muted" style="margin-top:4px">Keep this screen open while it renders. A 30-second video takes about 30 seconds.</p>
@@ -148,7 +150,8 @@
   <main class="wrap hide" id="mineView">
     <div class="label">Submissions</div>
     <h1>My <em>videos</em></h1>
-    <p class="lead">Approved videos are ready to download and post. If changes are requested, open the note, fix the video and resubmit.</p>
+    <p class="lead">Drafts you saved are at the top; continue one any time. Approved videos are ready to download and post. If changes are requested, open the note, fix the video and resubmit.</p>
+    <div id="draftsBox" class="hide"><h2 class="list-h">Drafts</h2><div class="list" id="draftList"></div><h2 class="list-h">Submitted</h2></div>
     <div class="list" id="mineList"></div>
   </main>
 </div>
@@ -454,6 +457,7 @@
              : (s.fit_clip ? 'Up to ' + s.duration + 's' : s.duration + 's') + ' · ' + hint)
         : (s.kind === 'cta' ? 'Elevate ending (template): logo, reference, WhatsApp, website' : 'Auto title card from the listing') + ' · ' + s.duration + 's';
       // talking tours: the agent says the call to action, the subtitle shows it; no extra box
+      if (!m && pendingRestore[s.id] && pendingRestore[s.id].name) meta = 'Add “' + esc(pendingRestore[s.id].name) + '” again to bring back its settings · ' + meta;
       var cap = !isTalk && (s.overlay === 'caption' || s.overlay === 'agent' || s.kind !== 'clip')
         ? '<input type="text" dir="auto" data-cap="' + s.id + '" value="' + esc(m && m.caption != null ? m.caption : VSEngine.slotCaption(s, { lang: lang() })) + '" placeholder="' + (isTalk ? (lang() === 'ar' ? 'جملة تظهر خلال دعوتك للتواصل' : 'Line shown during your call to action') : s.kind === 'clip' ? (lang() === 'ar' ? 'كتابة على الشاشة (اختياري)' : 'Caption on screen (optional)') : (lang() === 'ar' ? 'العنوان' : 'Headline')) + '"' + (lang() === 'ar' ? ' style="font-family:Almarai,sans-serif"' : '') + '>' : '';
       var trimMax = !m || isTalk ? 0 : under ? m.dur - 1 : (!s.fit_clip ? m.dur - s.duration : 0);
@@ -514,17 +518,22 @@
       if (!info.w) throw new Error('UNPLAYABLE');
       if (media[id] && media[id].src) URL.revokeObjectURL(media[id].src);
       var cap = media[id] && media[id].caption;
-      media[id] = { src: src, name: f.name, dur: info.dur, trim: 0, caption: cap, portrait: info.h >= info.w };
+      media[id] = { src: src, file: f, name: f.name, size: f.size, dur: info.dur, trim: 0, caption: cap, portrait: info.h >= info.w };
       if (slot.kind === 'talk') { defaultMarkers(media[id]); media[id].subsOn = tpl.config.subtitles !== false; }
       else if (info.dur < slot.duration) media[id].short = true;
-      media[id].thumb = await frameThumb(src, .3);
+      // the same file a saved draft had here: bring back its trim, cuts and subtitles
+      var pr = pendingRestore[id], back = pr && pr.name === f.name && pr.size === f.size;
+      if (back) Object.assign(media[id], savedFields(pr));
+      delete pendingRestore[id];
+      media[id].thumb = back && pr.thumb ? pr.thumb : await frameThumb(src, (media[id].trim || 0) + .3);
+      if (back) status('Added ' + slot.label + ' again, with your saved settings.');
       dirty = true; renderSlots();
       var warn = [];
       if (!media[id].portrait) warn.push('this clip is horizontal — try “Show whole video” framing');
       if (media[id].short) warn.push('it is shorter than the scene (' + slot.duration + 's), so the last frame will hold');
-      status(warn.length ? 'Added. Note: ' + warn.join('; ') + '.' : 'Added ' + slot.label + '.');
-      schedulePreview(id);
-      if (slot.kind === 'talk' && media[id].subsOn) transcribe(id);
+      if (!back) status(warn.length ? 'Added. Note: ' + warn.join('; ') + '.' : 'Added ' + slot.label + '.');
+      schedulePreview(id); renderDraftBanner();
+      if (slot.kind === 'talk' && media[id].subsOn && !media[id].cues) transcribe(id);
     } catch (e) {
       URL.revokeObjectURL(src);
       status('This video can’t be played in this browser. iPhone videos (HEVC) work in Safari; on other browsers set Camera → Formats → “Most Compatible”, or export as H.264 MP4.', true);
@@ -824,6 +833,7 @@
     var hasAny = tpl && Object.keys(media).some(function (k) { return media[k].src; }) || (tpl && tpl.config.slots.every(function (s) { return s.kind !== 'clip'; }));
     $('previewBtn').disabled = busy || !hasAny;
     $('submitBtn').disabled = busy || !tpl;
+    $('draftBtn').disabled = busy || !tpl;
   }
   var loading = null;
   async function ensureLoaded() {
@@ -922,6 +932,8 @@
       bar(1); status('Sent for approval ✓');
       toast('Submitted. You’ll see the result under My videos.');
       resub = null; $('resubBanner').classList.add('hide');
+      if (draftId) { var done = draftId; draftId = null; pendingRestore = {}; renderDraftBanner(); removeDraft(done).catch(function () {}); }
+      savedSig = sig(); // sent: nothing left to lose
       setTimeout(function () { $('bar').classList.add('hide'); tab('mine'); }, 900);
     } catch (e) {
       console.error(e);
@@ -931,9 +943,164 @@
     busy = false; updateButtons(); renderSlots();
   };
 
+  // ================= Drafts =================
+  // The settings go to vs_drafts (any device); the clips stay in this browser
+  // (IndexedDB), because videos are too big to keep on the server.
+  var draftId = null, savedSig = null, pendingRestore = {}, drafts = [];
+  var IDB = (function () {
+    var dbp = null;
+    function db() {
+      return dbp || (dbp = new Promise(function (res, rej) {
+        var r = indexedDB.open('vs-drafts', 1);
+        r.onupgradeneeded = function () { r.result.createObjectStore('files'); };
+        r.onsuccess = function () { res(r.result); }; r.onerror = function () { dbp = null; rej(r.error); };
+      }));
+    }
+    function run(mode, fn) {
+      return db().then(function (d) {
+        return new Promise(function (res, rej) {
+          var t = d.transaction('files', mode), req = fn(t.objectStore('files'));
+          t.oncomplete = function () { res(req && req.result); }; t.onerror = t.onabort = function () { rej(t.error); };
+        });
+      });
+    }
+    return {
+      put: function (k, v) { return run('readwrite', function (st) { return st.put(v, k); }); },
+      get: function (k) { return run('readonly', function (st) { return st.get(k); }); },
+      del: function (k) { return run('readwrite', function (st) { return st.delete(k); }); }
+    };
+  })();
+  var SAVED = ['name', 'size', 'dur', 'trim', 'caption', 'portrait', 'thumb', 'intro', 'outro', 'markersTouched', 'subsOn', 'words', 'cues'];
+  function savedFields(m) {
+    var o = {}; SAVED.forEach(function (k) { if (m[k] !== undefined) o[k] = m[k]; });
+    if (o.cues) o.subState = 'done';
+    return o;
+  }
+  function draftData() {
+    var med = {};
+    Object.keys(media).forEach(function (k) { med[k] = savedFields(media[k]); });
+    Object.keys(pendingRestore).forEach(function (k) { if (!med[k] || !med[k].name) med[k] = pendingRestore[k]; });
+    return { v: 1, template_id: tpl && tpl.id, listing: listing(), music: musicPick, framing: framing(), media: med, vo: !!voBlob };
+  }
+  function sig() { try { return JSON.stringify(draftData()); } catch (e) { return ''; } }
+  function unsaved() {
+    if (!tpl) return false;
+    var any = Object.keys(media).some(function (k) { return media[k].src; });
+    return (draftId || any) && sig() !== savedSig;
+  }
+  function draftTitle(l) {
+    return [l.type, l.area].filter(Boolean).join(' · ') || (tpl ? tpl.name : 'Untitled draft');
+  }
+  async function saveDraft() {
+    if (!tpl || busy) return;
+    var id = draftId || uuid(), l = listing(), data = draftData(), files = {}, kept = true;
+    Object.keys(media).forEach(function (k) { if (media[k].file) files[k] = media[k].file; });
+    var firstThumb = Object.keys(media).map(function (k) { return media[k].thumb; }).filter(Boolean)[0] || null;
+    $('draftBtn').disabled = true; $('draftBtn').textContent = 'Saving…';
+    try {
+      try {
+        if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+        await IDB.put(id, { files: files, vo: voBlob || null, saved: Date.now() });
+      } catch (e) { kept = false; console.warn('draft clips not kept on this device', e); }
+      await S.rest('vs_drafts?on_conflict=id', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal',
+        body: { id: id, title: draftTitle(l), ref_number: l.ref, template_id: tpl.id, thumb: firstThumb, data: data } });
+      draftId = id; savedSig = sig(); renderDraftBanner();
+      toast(kept ? 'Draft saved. Find it under My videos.' : 'Draft saved, but this browser couldn’t keep your clips. You’ll add them again when you come back.');
+      status('');
+    } catch (e) {
+      status(e.message === 'NOT_SIGNED_IN' ? 'Your session expired. Sign in again, then save.' : 'Could not save the draft: ' + e.message, true);
+    }
+    $('draftBtn').textContent = 'Save draft'; updateButtons();
+  }
+  $('draftBtn').onclick = saveDraft;
+  function renderDraftBanner() {
+    var b = $('draftBanner');
+    if (!draftId) { b.classList.add('hide'); b.innerHTML = ''; return; }
+    var miss = Object.keys(pendingRestore).map(function (k) { return pendingRestore[k].name; }).filter(Boolean);
+    b.innerHTML = '<b>Editing a saved draft.</b> Save again to keep your changes, or submit when it’s ready.' +
+      (miss.length ? '<br>Add these clips again from this device (they were saved on another one, or the browser cleared them): <b>' + miss.map(esc).join(', ') + '</b>. Your subtitles, cuts and settings for them come back automatically.' : '') +
+      ' <button class="btn btn-ghost btn-sm" id="newFromDraft">Start a new video</button>';
+    b.classList.remove('hide');
+    $('newFromDraft').onclick = function () {
+      if (unsaved() && !confirm('Leave this draft? Changes since you last saved will be lost.')) return;
+      clearWork(); toast('Started a new video.');
+    };
+  }
+  function clearWork() {
+    Object.keys(media).forEach(function (k) { if (media[k].src) URL.revokeObjectURL(media[k].src); });
+    media = {}; pendingRestore = {}; draftId = null; savedSig = null; setVo(null); $('recState').textContent = '';
+    setListing({ type: 'Apartment', area: '', price: '', beds: '', baths: '', size: '', terrace: '', ref: '', whatsapp: (me && me.whatsapp) || '', offer: 'sale' });
+    $('find').value = ''; musicPick = null; renderMusic();
+    dirty = true; renderSlots(); renderDraftBanner(); schedulePreview();
+  }
+  async function loadDrafts() {
+    try { drafts = await S.rest('vs_drafts?select=id,title,ref_number,template_id,thumb,updated_at&order=updated_at.desc&limit=50'); }
+    catch (e) { drafts = []; }
+    $('draftsBox').classList.toggle('hide', !drafts.length);
+    $('draftList').innerHTML = drafts.map(function (r) {
+      var t = templates.find(function (x) { return x.id === r.template_id; });
+      return '<div class="row"><div class="th"' + (r.thumb ? ' style="background-image:url(&quot;' + esc(r.thumb) + '&quot;)"' : '') + '></div><div>' +
+        '<h4>' + esc(r.title || 'Untitled draft') + '</h4>' +
+        '<div class="meta">' + esc([r.ref_number, t ? t.name : 'Template removed', 'saved ' + when(r.updated_at)].filter(Boolean).join(' · ')) + '</div>' +
+        '<div style="margin-top:6px"><span class="badge b-opt">Draft</span>' + (r.id === draftId ? ' <span class="small muted">open now</span>' : '') + '</div></div>' +
+        '<div class="acts"><button class="btn btn-primary btn-sm" data-dopen="' + r.id + '">Continue editing</button>' +
+        '<button class="btn btn-ghost btn-sm" data-ddel="' + r.id + '">Delete</button></div></div>';
+    }).join('');
+    $('draftList').querySelectorAll('[data-dopen]').forEach(function (b) { b.onclick = function () { openDraft(b.dataset.dopen, b); }; });
+    $('draftList').querySelectorAll('[data-ddel]').forEach(function (b) {
+      b.onclick = async function () {
+        if (!confirm('Delete this draft? Its saved settings and the clips kept on this device are removed.')) return;
+        b.disabled = true;
+        try { await removeDraft(b.dataset.ddel); if (b.dataset.ddel === draftId) { draftId = null; savedSig = null; renderDraftBanner(); } loadDrafts(); }
+        catch (e) { toast('Could not delete: ' + e.message); b.disabled = false; }
+      };
+    });
+  }
+  async function removeDraft(id) {
+    await S.rest('vs_drafts?id=eq.' + id, { method: 'DELETE', prefer: 'return=minimal' });
+    try { await IDB.del(id); } catch (e) {}
+  }
+  async function openDraft(id, btn) {
+    if (busy) return;
+    if (draftId !== id && unsaved() && !confirm('Open this draft? Unsaved changes to the video you are working on will be lost.')) return;
+    if (btn) { btn.disabled = true; btn.textContent = 'Opening…'; }
+    try {
+      var rows = await S.rest('vs_drafts?select=*&id=eq.' + id), row = rows && rows[0];
+      if (!row) throw new Error('This draft no longer exists.');
+      var d = row.data || {}, t = templates.find(function (x) { return x.id === (d.template_id || row.template_id); });
+      if (!t) throw new Error('The template of this draft was removed or hidden. Ask Elevate admin.');
+      var local = null; try { local = await IDB.get(id); } catch (e) {}
+      Object.keys(media).forEach(function (k) { if (media[k].src) URL.revokeObjectURL(media[k].src); });
+      media = {}; pendingRestore = {}; resub = null; $('resubBanner').classList.add('hide');
+      tpl = null; pickTemplate(t.id);
+      setListing(d.listing || {});
+      $('find').value = (d.listing && d.listing.ref) || '';
+      if (d.framing) { var fr = document.querySelector('input[name=fit][value=' + d.framing + ']'); if (fr) fr.checked = true; }
+      musicPick = d.music === undefined ? null : d.music; renderMusic();
+      setVo(local && local.vo ? local.vo : null); $('recState').textContent = local && local.vo ? 'Voiceover from your draft' : '';
+      var saved = d.media || {};
+      Object.keys(saved).forEach(function (k) {
+        var sm = saved[k], f = local && local.files && local.files[k];
+        if (!t.config.slots.some(function (s) { return s.id === k; })) return;
+        if (f) media[k] = Object.assign({ src: URL.createObjectURL(f), file: f }, savedFields(sm));
+        else if (sm.name) pendingRestore[k] = sm;
+        else if (sm.caption != null) media[k] = { caption: sm.caption };
+      });
+      draftId = id; dirty = true;
+      renderSlots(); tab('new'); renderDraftBanner(); schedulePreview();
+      savedSig = sig();
+      var tk = talkId(); if (tk && media[tk].src && media[tk].subsOn !== false && !media[tk].cues) transcribe(tk);
+      toast(Object.keys(pendingRestore).length ? 'Draft opened. Some clips need adding again.' : 'Draft opened.');
+    } catch (e) {
+      toast(e.message === 'NOT_SIGNED_IN' ? 'Your session expired. Sign in again.' : e.message);
+      if (btn) { btn.disabled = false; btn.textContent = 'Continue editing'; }
+    }
+  }
+
   // ================= My videos =================
   var mine = [];
   async function loadMine() {
+    loadDrafts();
     try {
       mine = await S.rest('vs_submissions?select=*&agent_id=eq.' + S.userId + '&order=created_at.desc&limit=100');
       var ch = mine.filter(function (r) { return r.status === 'changes'; }).length;
@@ -1006,7 +1173,7 @@
     tab('new');
   }
 
-  window.addEventListener('beforeunload', function (e) { if (busy) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', function (e) { if (busy || unsaved()) { e.preventDefault(); e.returnValue = ''; } });
   boot();
 })();
 </script>

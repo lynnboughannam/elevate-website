@@ -23,6 +23,21 @@
   };
   var SFX = { none: 'None', 'builtin:swoosh': 'Soft swoosh', 'builtin:chime': 'Chime', 'builtin:shimmer': 'Shimmer', 'builtin:pop': 'Pop' };
   var TDUR = 0.6;
+  // Sounds an agent can put on a subtitle word (files in sfx/, see sfx/LICENSES.md).
+  // peak = seconds from the start of the file to its loudest moment; the sound
+  // starts that much early so the hit lands on the word.
+  var WORD_SFX = [
+    { id: 'whoosh', en: 'Whoosh', ar: 'ووش', peak: .09 }, { id: 'swish', en: 'Swish', ar: 'سويش', peak: .09 },
+    { id: 'morph', en: 'Morph whoosh', ar: 'ووش ناعم', peak: .07 }, { id: 'paper', en: 'Paper swish', ar: 'ورق', peak: .63 },
+    { id: 'pop', en: 'Pop', ar: 'بوب', peak: .01 }, { id: 'bounce', en: 'Bouncy pop', ar: 'بوب نطّاط', peak: .01 },
+    { id: 'tap', en: 'Tap', ar: 'نقرة', peak: 0 }, { id: 'pen', en: 'Pen click', ar: 'قلم', peak: .23 },
+    { id: 'pin', en: 'Pin drop', ar: 'دبوس', peak: 0 }, { id: 'message', en: 'Message sent', ar: 'رسالة', peak: .16 },
+    { id: 'chime', en: 'Success chime', ar: 'رنّة نجاح', peak: 0 }, { id: 'cash', en: 'Cash register', ar: 'صندوق المال', peak: .12 },
+    { id: 'stamp', en: 'Stamp', ar: 'ختم', peak: .01 }, { id: 'door', en: 'Door opens', ar: 'باب', peak: .2 },
+    { id: 'impact', en: 'Low impact', ar: 'ضربة', peak: .01 }, { id: 'seatbelt', en: 'Click', ar: 'كليك', peak: .24 },
+    { id: 'tick', en: 'Clock ticking', ar: 'ساعة', peak: .27 }, { id: 'typing', en: 'Typing', ar: 'كتابة', peak: 0 },
+    { id: 'signal', en: 'Turn signal', ar: 'غمّاز', peak: .04 }
+  ];
 
   // ---------- easing / helpers ----------
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
@@ -163,10 +178,11 @@
       var txt = String(w.text || '').trim(); if (!txt) return;
       var gap = cur ? w.start - cur.end : 0;
       // a sentence's last word may stretch the line rather than sit alone on the next
-      var ends = PUNCT.test(txt), limit = (AR_RE.test(txt) ? 28 : 32) + (ends ? 12 : 0);
-      if (cur && (gap > .6 || cur.text.length + 1 + txt.length > limit || w.end - cur.start > (ends ? 4.2 : 3.2))) { cues.push(cur); cur = null; }
-      if (!cur) cur = { start: w.start, end: w.end, text: txt };
+      var ends = PUNCT.test(txt), limit = (AR_RE.test(txt) ? 20 : 24) + (ends ? 8 : 0);
+      if (cur && (gap > .5 || cur.text.length + 1 + txt.length > limit || w.end - cur.start > (ends ? 3 : 2.4))) { cues.push(cur); cur = null; }
+      if (!cur) cur = { start: w.start, end: w.end, text: txt, words: [] };
       else { cur.text += ' ' + txt; cur.end = w.end; }
+      cur.words.push({ text: txt, start: Math.round(w.start * 100) / 100 });
       if (PUNCT.test(txt)) { cues.push(cur); cur = null; }
     });
     if (cur) cues.push(cur);
@@ -211,10 +227,15 @@
         return b;
       } catch (e) { console.warn('audio decode failed', src, e); return null; }
     }
+    function sfxPeak(key) {
+      var w = key && key.indexOf('word:') === 0 && WORD_SFX.find(function (x) { return x.id === key.slice(5); });
+      return w ? w.peak : 0;
+    }
     async function sfxBuffer(key) {
       if (!key || key === 'none') return null;
       if (key.indexOf('builtin:') === 0) return buffers[key] || (buffers[key] = synth(audio(), key));
       if (key.indexOf('asset:') === 0) return decode(assetUrl(key.slice(6)));
+      if (key.indexOf('word:') === 0) return decode((opts.sfxBase || 'sfx/') + key.slice(5) + '.mp3');
       return null;
     }
     function makeVideo(src, muted) {
@@ -301,7 +322,7 @@
           var outro = broll.length ? clamp(+talk.outro || tlen, intro, tlen) : tlen;
           if (outro - intro < .5) { intro = tlen; outro = tlen; broll.forEach(function (x) { disposeVideos([{ video: x.v }]); }); broll = []; }
           talkInfo = { start: t, dur: tlen };
-          await addSeg(baseSeg(s, { caption: broll.length ? '' : talk.caption }, { video: v1, dur: intro, keepSound: false, motion: 'none', overlay: 'agent' }));
+          await addSeg(baseSeg(s, { caption: '' }, { video: v1, dur: intro, keepSound: false, motion: 'none', overlay: 'agent', noName: true }));
           shortfall = distribute(broll, outro - intro);
           for (var j = 0; j < broll.length; j++) {
             var x = broll[j];
@@ -309,7 +330,7 @@
           }
           if (broll.length && tlen - outro > .3) {
             var v2 = await loadVideo(talk.src, true);
-            await addSeg(baseSeg(s, { caption: talk.caption }, { video: v2, trim: outro, dur: tlen - outro, keepSound: false, motion: 'none', overlay: 'agent', transition: 'fade', sfx: 'none' }));
+            await addSeg(baseSeg(s, { caption: '' }, { video: v2, trim: outro, dur: tlen - outro, keepSound: false, motion: 'none', overlay: 'agent', noName: true, transition: 'fade', sfx: 'none' }));
           }
           continue;
         }
@@ -338,6 +359,12 @@
       if (talk) {
         st.talk = await decode(talk.src);
         if (!st.talk) throw new Error('TALK_AUDIO');
+        st.wordSfx = [];
+        var picks = (st.subs && p.wordSfx) || [];
+        for (var q = 0; q < picks.length; q++) {
+          var wb = await sfxBuffer(picks[q].key);
+          if (wb) st.wordSfx.push({ at: +picks[q].at || 0, buf: wb, peak: sfxPeak(picks[q].key) });
+        }
       }
       if (gen !== loadGen) throw new Error('SUPERSEDED');
       } catch (err) { disposeVideos(ns); throw err; }
@@ -497,6 +524,7 @@
     function agentOverlay(g, seg, lt) {
       var R = isAr(listing), dur = seg.dur;
       captionOverlay(g, seg.caption, lt, dur, 1230);
+      if (seg.noName) return; // talking tours: the agent is on camera, no name strip
       var name = (listing.agent_name || '').trim(); if (!name) return;
       var p = easeOut((lt - .35) / .5), a = Math.min(p, clamp((dur - lt) / .35, 0, 1)); if (a <= 0) return;
       var sub = ['ELEVATE ESTATES', (listing.agent_area || '').toUpperCase()].filter(Boolean).join('  ·  ');
@@ -582,7 +610,8 @@
         bug(g, 1);
         var ov = seg.overlay || seg.slot.overlay;
         if (ov === 'listing') listingOverlay(g, lt, seg.dur);
-        else if (ov === 'caption') captionOverlay(g, seg.caption, lt, seg.dur);
+        // with subtitles on, the room tag moves up so the subtitle keeps its place below it
+        else if (ov === 'caption') captionOverlay(g, seg.caption, lt, seg.dur, state && state.subs && state.talkInfo ? 1230 : undefined);
         else if (ov === 'agent') agentOverlay(g, seg, lt);
       } else if (seg.kind === 'title') titleCard(g, seg, lt);
       else ctaCard(g, seg, lt);
@@ -607,12 +636,12 @@
       var str = cue && String(cue.text || '').trim(); if (!str) return;
       var a = clamp(Math.min((tt - cue.start) / .12, (cue.end - tt) / .12), 0, 1);
       var seg = segs[segAt(t)], ov = seg.overlay || seg.slot.overlay;
-      var hasCap = !!String(seg.caption || '').trim();
-      var bottom = seg.kind !== 'clip' ? 1500 : ov === 'listing' ? 950 : ov === 'agent' ? (hasCap ? 900 : 1340) : (ov === 'caption' && hasCap) ? 1180 : 1380;
-      var ar = AR_RE.test(str), size = 60, lines;
+      // ~70% down the frame, under the room tag; above the listing card when it shows
+      var bottom = ov === 'listing' ? 950 : 1372;
+      var ar = AR_RE.test(str), size = 62, lines;
       for (;;) {
         g.font = '800 ' + size + 'px ' + (ar ? F_AR : F_BODY);
-        lines = wrap(g, str, W - 2 * SAFE_X - 20);
+        lines = wrap(g, str, W - 2 * SAFE_X - 40);
         if (lines.length <= 2 || size <= 44) break;
         size -= 4;
       }
@@ -620,10 +649,12 @@
       var lh = Math.round(size * 1.28), y0 = bottom - (lines.length - 1) * lh;
       g.save();
       g.globalAlpha = a; g.direction = ar ? 'rtl' : 'ltr'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-      g.lineJoin = 'round'; g.lineWidth = Math.round(size * .22); g.strokeStyle = 'rgba(46,31,14,.92)';
-      g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 14;
-      lines.forEach(function (l, k) { g.strokeText(l, W / 2, y0 + k * lh); });
-      g.shadowBlur = 0; g.fillStyle = C.off;
+      // plain white text, no box or outline: a wide soft shadow keeps it readable
+      // on white walls, a tight one keeps the letter edges crisp
+      g.fillStyle = '#fff';
+      g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 18; g.shadowOffsetY = 3;
+      lines.forEach(function (l, k) { g.fillText(l, W / 2, y0 + k * lh); });
+      g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 4; g.shadowOffsetY = 1.5;
       lines.forEach(function (l, k) { g.fillText(l, W / 2, y0 + k * lh); });
       g.restore();
     }
@@ -739,6 +770,13 @@
         ts.connect(hp); hp.connect(comp); comp.connect(tg); tg.connect(master);
         ts.start(t0 + state.talkInfo.start); ts.stop(t0 + total); nodes.push(ts);
       }
+      if (state.wordSfx && state.talkInfo) {
+        state.wordSfx.forEach(function (w) {
+          var at = state.talkInfo.start + w.at - w.peak; if (at < 0 || at >= total) return;
+          var ws = a.createBufferSource(); ws.buffer = w.buf; var wg = a.createGain(); wg.gain.value = .6;
+          ws.connect(wg); wg.connect(master); ws.start(t0 + at); nodes.push(ws);
+        });
+      }
       if (state.vo) {
         var vs = a.createBufferSource(); vs.buffer = state.vo; var vg = a.createGain(); vg.gain.value = 1;
         vs.connect(vg); vg.connect(master); vs.start(t0 + .4); vs.stop(t0 + total); nodes.push(vs);
@@ -849,5 +887,5 @@
     };
   }
 
-  window.VSEngine = { buildCues: buildCues, create: create, TRANSITIONS: TRANSITIONS, SFX: SFX, W: W, H: H, fmtPrice: fmtPrice, specs: specs, slotCaption: slotCaption, typeName: typeName };
+  window.VSEngine = { WORD_SFX: WORD_SFX, buildCues: buildCues, create: create, TRANSITIONS: TRANSITIONS, SFX: SFX, W: W, H: H, fmtPrice: fmtPrice, specs: specs, slotCaption: slotCaption, typeName: typeName };
 })();

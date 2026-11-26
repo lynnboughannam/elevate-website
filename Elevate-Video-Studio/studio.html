@@ -453,7 +453,8 @@
         ? (m ? (s.fit_clip ? 'Uses your whole clip, up to ' + s.duration + 's (' + Math.min(m.dur - (m.trim || 0), s.duration).toFixed(1) + 's)' : 'Uses ' + s.duration + 's of a ' + m.dur.toFixed(1) + 's clip')
              : (s.fit_clip ? 'Up to ' + s.duration + 's' : s.duration + 's') + ' · ' + hint)
         : (s.kind === 'cta' ? 'Elevate ending (template): logo, reference, WhatsApp, website' : 'Auto title card from the listing') + ' · ' + s.duration + 's';
-      var cap = (s.overlay === 'caption' || s.overlay === 'agent' || s.kind !== 'clip')
+      // talking tours: the agent says the call to action, the subtitle shows it; no extra box
+      var cap = !isTalk && (s.overlay === 'caption' || s.overlay === 'agent' || s.kind !== 'clip')
         ? '<input type="text" dir="auto" data-cap="' + s.id + '" value="' + esc(m && m.caption != null ? m.caption : VSEngine.slotCaption(s, { lang: lang() })) + '" placeholder="' + (isTalk ? (lang() === 'ar' ? 'جملة تظهر خلال دعوتك للتواصل' : 'Line shown during your call to action') : s.kind === 'clip' ? (lang() === 'ar' ? 'كتابة على الشاشة (اختياري)' : 'Caption on screen (optional)') : (lang() === 'ar' ? 'العنوان' : 'Headline')) + '"' + (lang() === 'ar' ? ' style="font-family:Almarai,sans-serif"' : '') + '>' : '';
       var trimMax = !m || isTalk ? 0 : under ? m.dur - 1 : (!s.fit_clip ? m.dur - s.duration : 0);
       var trim = trimMax > .2
@@ -581,7 +582,7 @@
     else if (m.subState === 'working') st.textContent = 'Writing subtitles from your voice… this takes a few seconds.';
     else if (m.subState === 'error') st.innerHTML = '<span style="color:var(--err-fg)">' + esc(m.subErr || 'Subtitles failed.') + '</span> <button type="button" class="btn btn-ghost btn-sm" id="subsRetry">Try again</button>';
     else if (m.cues && !m.cues.length) st.textContent = 'No speech was found in this video.';
-    else if (m.cues) st.textContent = 'Check the words and fix any mistakes. Tap a time to hear that line. Clear a line to hide it.';
+    else if (m.cues) st.textContent = 'Check the words and fix any mistakes. Tap a time to hear that line. Clear a line to hide it. Add a sound to a line with ♪ and choose the word it lands on.';
     else st.textContent = '';
     var r = st.querySelector('#subsRetry'); if (r) r.onclick = function () { transcribe(id); };
     var list = q('#cueList'), want = m.subsOn !== false && m.cues ? m.cues : null;
@@ -590,8 +591,10 @@
       list.innerHTML = (want || []).map(function (c, i) {
         var ar = /[؀-ۿ]/.test(c.text);
         return '<div class="cue"><button type="button" data-at="' + c.start + '">' + fmtTime(c.start) + '</button>' +
-          '<input type="text" dir="auto"' + (ar ? ' class="ar"' : '') + ' data-cue="' + i + '" value="' + esc(c.text) + '" aria-label="Subtitle at ' + fmtTime(c.start) + '"></div>';
+          '<input type="text" dir="auto"' + (ar ? ' class="ar"' : '') + ' data-cue="' + i + '" value="' + esc(c.text) + '" aria-label="Subtitle at ' + fmtTime(c.start) + '">' +
+          '<div class="cue-fx">' + sfxRow(c, i) + '</div></div>';
       }).join('');
+      bindSfxRows(list);
       list.querySelectorAll('[data-at]').forEach(function (bt) { bt.onclick = function () { tv.currentTime = +bt.dataset.at; var pp = tv.play(); if (pp && pp.catch) pp.catch(function () {}); }; });
       list.querySelectorAll('[data-cue]').forEach(function (inp) {
         inp.oninput = function () {
@@ -603,6 +606,63 @@
     }
     paintPlayhead();
   }
+  // ----- sound on a subtitle word -----
+  // Bundled sounds (sfx/), plus any the admin uploaded under Sounds & effects.
+  var librarySfx = null;
+  async function loadLibrarySfx() {
+    if (librarySfx) return librarySfx;
+    try {
+      librarySfx = (await S.list('vs-assets', 'sfx/')).filter(function (f) { return f.name && f.id && f.name !== '.emptyFolderPlaceholder'; })
+        .map(function (f) { return { key: 'asset:sfx/' + f.name, label: f.name.replace(/^\d{13}-/, '').replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ') }; });
+    } catch (e) { librarySfx = []; }
+    if (librarySfx.length) { shownCues = null; renderTalk(); }
+    return librarySfx;
+  }
+  function sfxOptions(sel) {
+    var ar = lang() === 'ar';
+    var o = '<option value="">' + (ar ? 'بدون صوت' : 'No sound') + '</option>' +
+      VSEngine.WORD_SFX.map(function (x) { var k = 'word:' + x.id; return '<option value="' + k + '"' + (k === sel ? ' selected' : '') + '>' + esc(ar ? x.ar + ' · ' + x.en : x.en) + '</option>'; }).join('');
+    if (librarySfx && librarySfx.length) o += '<optgroup label="Elevate library">' + librarySfx.map(function (x) { return '<option value="' + esc(x.key) + '"' + (x.key === sel ? ' selected' : '') + '>' + esc(x.label) + '</option>'; }).join('') + '</optgroup>';
+    return o;
+  }
+  function sfxRow(c, i) {
+    var words = c.words || [];
+    var wsel = c.sfx && words.length > 1
+      ? '<label class="small muted" for="sw' + i + '">on</label><select id="sw' + i + '" data-sfxw="' + i + '" dir="auto" aria-label="Word the sound lands on">' +
+        words.map(function (w, k) { return '<option value="' + k + '"' + (k === (c.sfxWord || 0) ? ' selected' : '') + '>' + esc(w.text) + '</option>'; }).join('') + '</select>' : '';
+    return '<span aria-hidden="true" class="fx-ico">♪</span><select data-sfx="' + i + '" aria-label="Sound for this line">' + sfxOptions(c.sfx || '') + '</select>' +
+      (c.sfx ? '<button type="button" class="fx-play" data-sfxp="' + i + '" aria-label="Listen">▶</button>' : '') + wsel;
+  }
+  function bindSfxRows(list) {
+    list.querySelectorAll('[data-sfx]').forEach(function (sel) {
+      sel.onchange = function () {
+        var mm = media[talkId()]; if (!mm || !mm.cues) return;
+        var i = +sel.dataset.sfx, c = mm.cues[i];
+        c.sfx = sel.value || ''; if (!c.sfx) delete c.sfxWord;
+        var row = sel.closest('.cue-fx'); row.innerHTML = sfxRow(c, i); bindSfxRows(row);
+        var again = row.querySelector('[data-sfx]'); if (again) again.focus();
+        if (c.sfx) engine.previewSfx(c.sfx);
+        dirty = true; schedulePreview();
+      };
+    });
+    list.querySelectorAll('[data-sfxw]').forEach(function (sel) {
+      sel.onchange = function () {
+        var mm = media[talkId()]; if (!mm || !mm.cues) return;
+        mm.cues[+sel.dataset.sfxw].sfxWord = +sel.value; dirty = true; schedulePreview();
+      };
+    });
+    list.querySelectorAll('[data-sfxp]').forEach(function (b) {
+      b.onclick = function () { var mm = media[talkId()]; var c = mm && mm.cues && mm.cues[+b.dataset.sfxp]; if (c && c.sfx) { engine.unlock(); engine.previewSfx(c.sfx); } };
+    });
+  }
+  // when each chosen sound plays, in seconds into the talk
+  function wordSfxPicks(cues) {
+    return (cues || []).filter(function (c) { return c.sfx && String(c.text || '').trim(); }).map(function (c) {
+      var w = (c.words || [])[c.sfxWord || 0];
+      return { key: c.sfx, at: w ? w.start : c.start };
+    });
+  }
+
   function paintPlayhead() { var id = talkId(); if (!id) return; q('#talkPh').style.left = (tv.currentTime / (media[id].dur || 1) * 100) + '%'; }
   tv.addEventListener('timeupdate', paintPlayhead);
   tv.addEventListener('seeked', paintPlayhead);
@@ -666,6 +726,7 @@
       m.words = j.words || [];
       m.cues = VSEngine.buildCues(m.words, m.dur);
       m.subState = 'done';
+      loadLibrarySfx();
       if (!m.markersTouched) suggestMarkers(m);
     } catch (e) {
       if (!media[id] || media[id].src !== src) return;
@@ -773,7 +834,7 @@
     var m = {};
     Object.keys(media).forEach(function (k) { m[k] = { src: media[k].src, trim: media[k].trim, caption: media[k].caption, intro: media[k].intro, outro: media[k].outro }; });
     var opt = { template: tpl, media: m, listing: listing(), voiceover: voBlob, framing: framing() };
-    var tk = talkId(); if (tk && media[tk].subsOn !== false && media[tk].cues) opt.subtitles = media[tk].cues;
+    var tk = talkId(); if (tk && media[tk].subsOn !== false && media[tk].cues) { opt.subtitles = media[tk].cues; opt.wordSfx = wordSfxPicks(media[tk].cues); }
     if (musicPick !== null) opt.music = musicPick || null;
     loading = engine.load(opt);
     try { lastLoad = await loading; } catch (e) { dirty = true; throw e; } finally { loading = null; }

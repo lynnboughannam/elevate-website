@@ -80,6 +80,8 @@ The agent sets two cuts on their take, **Intro ends here** and **Outro starts he
 
 **Subtitles** are written from the agent's voice by ElevenLabs Scribe: Lebanese Arabic as spoken, in Arabic script, with English and French words in Latin letters. The agent checks each line, fixes words, or clears a line to hide it, before submitting. Subtitles can be turned off per template (Admin) or per video (agent).
 
+**Sounds on words.** Under each subtitle line the agent can pick a sound (♪) and the word it lands on, for example a cash register on the price or a door opening on "come in". The studio starts each sound a touch early so its hit lands exactly on the word, and plays it under the voice. 19 short sounds come built in (files in `sfx/`, Pixabay licence, see `sfx/LICENSES.md`); anything you upload under **Sounds & effects → Sound effects** also appears in the list.
+
 Only the sound is sent for subtitles, as a small audio file made on the agent's phone, never the video. A take can be up to 4 minutes for subtitles; the template's "Longest allowed" sets the real limit (60s by default).
 
 ### One-time setup for subtitles

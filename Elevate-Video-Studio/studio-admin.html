@@ -415,11 +415,11 @@
             '<label class="chk" style="min-height:24px"><input type="checkbox" data-k="sound"' + (s.sound ? ' checked' : '') + '> Keep clip voice</label>' +
             '<label class="chk" style="min-height:24px"><input type="checkbox" data-k="fit_clip"' + (s.fit_clip ? ' checked' : '') + '> Full clip (max = seconds)</label></div>'
           : s.kind === 'talk'
-          ? '<div style="grid-column:span 3" class="small muted">The agent films one take. They are on camera until “intro ends” and after “outro starts”; in between, the clip scenes play under their voice, each getting a share of the time in proportion to its number. The lines below show during the outro.</div>'
+          ? '<div style="grid-column:span 3" class="small muted">The agent films one take. They are on camera until “intro ends” and after “outro starts”; in between, the clip scenes play under their voice, each getting a share of the time in proportion to its number. Their own words, as subtitles, carry the call to action.</div>'
           : '<div></div><div></div><div></div>') +
         '<div></div></div>' +
-        '<div class="g3b"><div><label class="f">' + (s.kind === 'talk' ? 'CTA line in the outro (English)' : s.kind === 'clip' ? 'Caption (English)' : s.kind === 'cta' ? 'CTA line (English)' : 'Headline (English, blank = area)') + '</label><input type="text" data-k="caption" value="' + esc(s.caption || '') + '"></div>' +
-        '<div><label class="f">' + (s.kind === 'talk' ? 'CTA line in the outro (Arabic)' : s.kind === 'clip' ? 'Caption (Arabic)' : s.kind === 'cta' ? 'CTA line (Arabic)' : 'Headline (Arabic)') + '</label><input type="text" class="ar" dir="rtl" data-k="caption_ar" value="' + esc(s.caption_ar || '') + '"></div></div>' +
+        (s.kind === 'talk' ? '' : '<div class="g3b"><div><label class="f">' + (s.kind === 'clip' ? 'Caption (English)' : s.kind === 'cta' ? 'CTA line (English)' : 'Headline (English, blank = area)') + '</label><input type="text" data-k="caption" value="' + esc(s.caption || '') + '"></div>' +
+        '<div><label class="f">' + (s.kind === 'clip' ? 'Caption (Arabic)' : s.kind === 'cta' ? 'CTA line (Arabic)' : 'Headline (Arabic)') + '</label><input type="text" class="ar" dir="rtl" data-k="caption_ar" value="' + esc(s.caption_ar || '') + '"></div></div>') +
         '</div>';
     }).join('');
     $('edSlots').querySelectorAll('.ed-slot').forEach(function (box) {

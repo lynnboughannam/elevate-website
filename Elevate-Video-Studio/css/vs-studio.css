@@ -189,3 +189,11 @@ textarea{min-height:80px;resize:vertical}
 .cue input[type=text]{min-height:38px;padding:8px 10px;font-size:14px}
 .cue input.ar{font-family:Almarai,sans-serif}
 @media(max-width:560px){.talk-ed{grid-template-columns:110px 1fr}.talk-ed video{width:110px}}
+.cue-fx{grid-column:2;display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-2px 0 4px}
+.cue-fx .fx-ico{color:var(--tan);font-size:13px}
+.cue-fx select{width:auto;min-height:32px;padding:4px 8px;font-size:13px;border-radius:6px}
+.cue-fx label{margin:0 0 0 2px}
+.cue-fx .fx-play{border:1px solid var(--line);background:var(--off);border-radius:50%;width:32px;height:32px;cursor:pointer;color:var(--brown);font-size:11px}
+.cue-fx .fx-play:hover{background:var(--linen)}
+.cue-fx .fx-play:focus-visible{outline:2px solid var(--brown);outline-offset:1px}
+.cue-fx .fx-play:active{background:var(--sand)}

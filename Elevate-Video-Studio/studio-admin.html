@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Video Studio Admin — Elevate Estates</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Nunito+Sans:wght@400;600;700&family=Almarai:wght@400;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/vs-studio.css">
+<style>
+  .filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+  .filters button{border:1px solid var(--line);background:var(--off);border-radius:20px;padding:6px 14px;font-weight:700;font-size:13px;color:var(--oak);cursor:pointer}
+  .filters button.on{background:var(--brown);color:#fff;border-color:var(--brown)}
+  .tlist .row{grid-template-columns:1fr auto}
+  .ed-slots{display:grid;gap:10px;margin-top:10px}
+  .ed-slot{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:10px}
+  .ed-slot .hd{display:flex;align-items:center;gap:8px}
+  .ed-slot .hd b{flex:1;color:var(--oak)}
+  .ed-slot .g{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:10px}
+  .ed-slot .g2b{display:grid;grid-template-columns:1fr 1fr 1fr 2fr;gap:10px;align-items:end}
+  @media(max-width:760px){.ed-slot .g,.ed-slot .g2b{grid-template-columns:1fr 1fr}}
+  .ed-slot select,.ed-slot input[type=text],.ed-slot input[type=number]{min-height:38px;padding:7px 9px;font-size:14px}
+  .ico{border:1px solid var(--line);background:var(--off);border-radius:6px;width:32px;height:32px;cursor:pointer;color:var(--oak);font-size:14px}
+  .chk{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--oak);min-height:38px}
+  .chk input{width:18px;height:18px;accent-color:var(--brown)}
+  .assets{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+  .afile{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .afile span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  table.ag{width:100%;border-collapse:collapse;font-size:14px}
+  table.ag th{text-align:left;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--tan);padding:8px}
+  table.ag td{padding:6px 8px;border-top:1px solid var(--line);vertical-align:middle}
+  table.ag input,table.ag select{min-height:36px;padding:6px 8px;font-size:14px}
+  .tpl-total{font-weight:700;color:var(--brown)}
+  .choices{display:flex;flex-wrap:wrap;gap:6px}
+  .choices label{display:flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--line);border-radius:20px;background:#fff;font-size:13px;font-weight:600;color:var(--oak);cursor:pointer}
+  .choices input{accent-color:var(--brown)}
+  .ar{font-family:Almarai,sans-serif;direction:rtl}
+  .ed-slot .g3b{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media(max-width:760px){.ed-slot .g3b{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<section id="authView" class="auth hide">
+  <form class="card" id="loginForm">
+    <img id="authLogo" alt="Elevate Estates">
+    <div class="label">Admin</div>
+    <h1>Video studio <em>admin</em></h1>
+    <div class="grid" style="margin-top:16px">
+      <div><label class="f" for="email">Email</label><input type="email" id="email" autocomplete="username" required></div>
+      <div><label class="f" for="pw">Password</label><input type="password" id="pw" autocomplete="current-password" required></div>
+    </div>
+    <div id="authMsg"></div>
+    <button class="btn btn-primary btn-block" style="margin-top:16px" id="loginBtn">Sign in</button>
+  </form>
+</section>
+
+<div id="appView" class="hide">
+  <header class="top">
+    <img id="topLogo" alt="Elevate Estates">
+    <div class="tabs" id="tabs">
+      <button data-t="review" class="on">Review<span class="n hide" id="pendN"></span></button>
+      <button data-t="templates">Templates</button>
+      <button data-t="assets">Sounds &amp; effects</button>
+      <button data-t="agents">Agents</button>
+    </div>
+    <div class="sp"></div>
+    <div class="who"><b id="whoName"></b><a href="studio.html" class="small">Agent studio</a> · <button class="btn btn-ghost btn-sm" id="logoutBtn" style="padding:0">Sign out</button></div>
+  </header>
+
+  <!-- Review -->
+  <main class="wrap" id="v-review">
+    <div class="label">Approvals</div>
+    <h1>Video <em>review</em></h1>
+    <p class="lead">Watch each submission, then approve it or send it back with a note. Agents see your note under “My videos”.</p>
+    <div class="filters" id="filters">
+      <button data-s="pending" class="on">Pending</button><button data-s="changes">Changes requested</button>
+      <button data-s="approved">Approved</button><button data-s="rejected">Rejected</button><button data-s="all">All</button>
+    </div>
+    <div class="list" id="subList"></div>
+  </main>
+
+  <!-- Templates -->
+  <main class="wrap hide" id="v-templates">
+    <div id="tplListView">
+      <div class="label">Templates</div>
+      <h1>Scene <em>templates</em></h1>
+      <p class="lead">Each template is an ordered list of scenes with its own duration, caption, transition and sound. Agents only see active templates.</p>
+      <button class="btn btn-primary" id="newTpl" style="margin-bottom:16px">+ New template</button>
+      <div class="list tlist" id="tplList"></div>
+    </div>
+    <div id="tplEdit" class="hide">
+      <button class="btn btn-ghost" id="backTpl">← All templates</button>
+      <div class="card step" style="margin-top:10px">
+        <div class="grid g2">
+          <div><label class="f">Name</label><input type="text" id="tName"></div>
+          <div><label class="f">Description (agents see this)</label><input type="text" id="tDesc"></div>
+        </div>
+        <div class="grid g4" style="margin-top:14px">
+          <div><label class="f">Voiceover</label><select id="tVo"><option value="off">Off</option><option value="optional">Optional</option><option value="required">Required</option></select></div>
+          <div><label class="f">Default music</label><select id="tMusic"></select></div>
+          <div><label class="f">Music volume <span id="tVolV"></span></label><input type="range" id="tVol" min="0" max="1" step="0.05" style="width:100%;accent-color:var(--brown);min-height:44px"></div>
+          <div><label class="f">&nbsp;</label>
+            <label class="chk"><input type="checkbox" id="tKeep"> Keep clip sound</label></div>
+        </div>
+        <div style="margin-top:14px"><label class="f">Agents can also choose</label><div id="tChoices" class="choices"></div>
+          <p class="small muted" style="margin:4px 0 0">Tick 2+ tracks to give agents a music picker. Leave all unticked to always use the default.</p></div>
+        <div class="grid g2" style="margin-top:14px">
+          <div><label class="f">Default caption language</label><select id="tLang"><option value="ar">Arabic (Almarai)</option><option value="en">English</option></select></div>
+          <div></div>
+        </div>
+        <div class="grid g2" style="margin-top:6px">
+          <label class="chk"><input type="checkbox" id="tActive"> Active (visible to agents)</label>
+          <div class="small muted" style="align-self:center">Order in list: <input type="number" id="tOrder" style="width:80px;min-height:34px;padding:4px 8px"></div>
+        </div>
+      </div>
+      <div class="card step">
+        <div style="display:flex;align-items:center;gap:10px"><h2 style="flex:1">Scenes</h2><span class="small muted">Total <span class="tpl-total" id="tTotal"></span></span></div>
+        <p class="small muted" style="margin:0">“Clip” scenes are filled by the agent (the agent CTA is the agent filming themselves, voice kept, music ducks). “Title card” and “Ending (template)” are generated from the listing. The transition is how a scene comes in.</p>
+        <div class="ed-slots" id="edSlots"></div>
+        <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+          <button class="btn btn-outline btn-sm" data-add="clip">+ Clip scene</button>
+          <button class="btn btn-outline btn-sm" data-add="title">+ Title card</button>
+          <button class="btn btn-outline btn-sm" data-add="agentcta">+ Agent CTA (on camera)</button>
+          <button class="btn btn-outline btn-sm" data-add="cta">+ Ending (template)</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button class="btn btn-primary" id="saveTpl">Save template</button>
+        <button class="btn btn-outline" id="dupTpl">Duplicate</button>
+        <span class="sp" style="flex:1"></span>
+        <button class="btn btn-ghost" id="delTpl" style="color:var(--err-fg)">Delete</button>
+      </div>
+      <div id="tplMsg"></div>
+    </div>
+  </main>
+
+  <!-- Assets -->
+  <main class="wrap hide" id="v-assets">
+    <div class="label">Library</div>
+    <h1>Sounds &amp; <em>effects</em></h1>
+    <p class="lead">Upload your music, sound effects and transition clips here. They then show up in the template editor. Transition clips should be short (0.5–2s), dark backgrounds blend away (they're laid over with a “screen” blend).</p>
+    <div class="assets">
+      <div class="card"><h2>Music</h2><p class="small muted">MP3 / M4A / WAV. Loops if shorter than the video.</p><label class="btn btn-outline btn-sm">Upload<input type="file" data-up="music" accept="audio/*" multiple class="hide"></label><div id="a-music"></div></div>
+      <div class="card"><h2>Sound effects</h2><p class="small muted">Short MP3 / WAV, plays when a scene starts.</p><label class="btn btn-outline btn-sm">Upload<input type="file" data-up="sfx" accept="audio/*" multiple class="hide"></label><div id="a-sfx"></div></div>
+      <div class="card"><h2>Transition clips</h2><p class="small muted">MP4 / WebM, 9:16, light leaks, film burns, brand wipes.</p><label class="btn btn-outline btn-sm">Upload<input type="file" data-up="transitions" accept="video/*" multiple class="hide"></label><div id="a-transitions"></div></div>
+    </div>
+    <div id="assetMsg"></div>
+  </main>
+
+  <!-- Agents -->
+  <main class="wrap hide" id="v-agents">
+    <div class="label">Team</div>
+    <h1>Studio <em>agents</em></h1>
+    <p class="lead">To add an agent: Supabase → Authentication → Users → <b>Add user</b> (email + password, “Auto confirm”). They appear here automatically; set their name, area and WhatsApp.</p>
+    <div class="card" style="overflow:auto"><table class="ag"><thead><tr><th>Name</th><th>Area</th><th>WhatsApp</th><th>Role</th><th>Active</th><th></th></tr></thead><tbody id="agRows"></tbody></table></div>
+  </main>
+</div>
+
+<div class="modal hide" id="modal"><div class="box"><video id="mVideo" controls playsinline></video><div id="mBody"></div></div></div>
+
+<script src="js/vs-brand.js"></script>
+<script src="js/vs-supa.js"></script>
+<script src="js/vs-engine.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var S = VSupa, B = window.VS_BRAND || {};
+  var me = null, subs = [], filter = 'pending', templates = [], editing = null, assets = { music: [], sfx: [], transitions: [] }, agents = [];
+  $('authLogo').src = B.logoBrown; $('topLogo').src = B.logoBrown;
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function toast(t) { var d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(function () { d.remove(); }, 3000); }
+  function when(d) { return new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+  var STATUS = { pending: ['Pending review', 'b-pending'], approved: ['Approved', 'b-approved'], changes: ['Changes requested', 'b-changes'], rejected: ['Rejected', 'b-rejected'] };
+  var sfxPlayer = VSEngine.create(document.createElement('canvas'), {});
+
+  // ---------- auth ----------
+  async function boot() {
+    if (!S.session) return showAuth();
+    try {
+      me = await S.me();
+      if (!me || me.role !== 'admin') { await S.signOut(); return showAuth('This account is not an admin. Set role = admin in vs_agents.'); }
+      $('whoName').textContent = me.full_name || S.email;
+      $('authView').classList.add('hide'); $('appView').classList.remove('hide');
+      loadSubs(); loadAssets().then(loadTemplates);
+    } catch (e) { showAuth(e.message === 'NOT_SIGNED_IN' ? '' : e.message); }
+  }
+  function showAuth(m) { $('appView').classList.add('hide'); $('authView').classList.remove('hide'); $('authMsg').innerHTML = m ? '<div class="msg err">' + esc(m) + '</div>' : ''; }
+  $('loginForm').onsubmit = async function (e) {
+    e.preventDefault(); $('loginBtn').disabled = true;
+    try { await S.signIn($('email').value.trim(), $('pw').value); await boot(); }
+    catch (err) { $('authMsg').innerHTML = '<div class="msg err">' + esc(err.message) + '</div>'; }
+    $('loginBtn').disabled = false;
+  };
+  $('logoutBtn').onclick = async function () { await S.signOut(); location.reload(); };
+
+  // ---------- tabs ----------
+  $('tabs').querySelectorAll('button').forEach(function (b) {
+    b.onclick = function () {
+      $('tabs').querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+      ['review', 'templates', 'assets', 'agents'].forEach(function (t) { $('v-' + t).classList.toggle('hide', t !== b.dataset.t); });
+      if (b.dataset.t === 'review') loadSubs();
+      if (b.dataset.t === 'agents') loadAgents();
+      if (b.dataset.t === 'assets') loadAssets();
+    };
+  });
+
+  // ================= Review =================
+  $('filters').querySelectorAll('button').forEach(function (b) {
+    b.onclick = function () { filter = b.dataset.s; $('filters').querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); loadSubs(); };
+  });
+  async function loadSubs() {
+    try {
+      var q = 'vs_submissions?select=*&order=created_at.desc&limit=200' + (filter === 'all' ? '' : '&status=eq.' + filter);
+      subs = await S.rest(q);
+      var pend = await S.rest('vs_submissions?select=id&status=eq.pending');
+      $('pendN').textContent = pend.length; $('pendN').classList.toggle('hide', !pend.length);
+      renderSubs();
+    } catch (e) { $('subList').innerHTML = '<div class="msg err">' + esc(e.message) + '</div>'; }
+  }
+  function renderSubs() {
+    if (!subs.length) { $('subList').innerHTML = '<div class="empty card">Nothing here.</div>'; return; }
+    $('subList').innerHTML = subs.map(function (r) {
+      var st = STATUS[r.status] || [r.status, '']; var L = r.listing || {};
+      return '<div class="row"><div class="th" id="th-' + r.id + '" data-open="' + r.id + '"></div><div>' +
+        '<h4>' + esc([L.type, L.area].filter(Boolean).join(' · ')) + ' <span class="muted" style="font-weight:400">— ' + esc(r.agent_name) + '</span></h4>' +
+        '<div class="meta">' + esc(r.ref_number) + ' · ' + esc(r.template_name) + ' · ' + (r.duration_s || '?') + 's · ' + when(r.updated_at) + '</div>' +
+        '<div style="margin-top:6px"><span class="badge ' + st[1] + '">' + st[0] + '</span></div>' +
+        '</div><div class="acts"><button class="btn btn-primary btn-sm" data-open="' + r.id + '">' + (r.status === 'pending' ? 'Review' : 'Open') + '</button></div></div>';
+    }).join('');
+    $('subList').querySelectorAll('[data-open]').forEach(function (b) { b.onclick = function () { openSub(b.dataset.open); }; });
+    subs.forEach(async function (r) {
+      if (!r.thumb_path) return;
+      try { var u = await S.signedUrl('vs-renders', r.thumb_path, 3600); var el = $('th-' + r.id); if (el) el.style.backgroundImage = 'url("' + u + '")'; } catch (e) {}
+    });
+  }
+  async function openSub(id) {
+    var r = subs.find(function (x) { return x.id === id; }); if (!r) return;
+    var L = r.listing || {}, st = STATUS[r.status] || [r.status, ''];
+    var specs = VSEngine.specs(L).join(' · '), price = VSEngine.fmtPrice(L);
+    $('mBody').innerHTML = '<button class="x" id="mx">×</button>' +
+      '<div class="label">' + esc(r.template_name) + ' · ' + esc(r.agent_name) + '</div>' +
+      '<h1 style="font-size:28px">' + esc(L.type || '') + ' in ' + esc(L.area || '') + '</h1>' +
+      '<p style="margin:0 0 10px"><span class="badge ' + st[1] + '">' + st[0] + '</span></p>' +
+      '<div class="ref"><small>REFERENCE NUMBER</small><b>' + esc(r.ref_number) + '</b></div>' +
+      '<p class="small" style="margin:12px 0 4px"><b>' + (L.offer === 'rent' ? 'For rent' : 'For sale') + (price ? ' · ' + esc(price) : '') + '</b></p>' +
+      '<p class="small muted" style="margin:0">' + esc(specs) + (L.whatsapp ? ' · WhatsApp ' + esc(L.whatsapp) : '') + '</p>' +
+      '<p class="small muted" style="margin:4px 0 0">Captions: ' + (L.lang === 'en' ? 'English' : 'Arabic') + (L.music !== undefined ? ' · Music: ' + esc(L.music ? niceName(L.music) : 'none') : '') + '</p>' +
+      '<p class="small muted">' + (r.duration_s || '?') + 's · ' + ((r.size_bytes || 0) / 1048576).toFixed(1) + ' MB · submitted ' + when(r.created_at) + '</p>' +
+      '<label class="f" for="note" style="margin-top:14px">Note to agent</label><textarea id="note" placeholder="e.g. Kitchen clip is shaky, please reshoot. Price should be $240,000.">' + esc(r.review_note || '') + '</textarea>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">' +
+      '<button class="btn btn-ok" data-st="approved">Approve</button>' +
+      '<button class="btn btn-warn" data-st="changes">Request changes</button>' +
+      '<button class="btn btn-outline" data-st="rejected">Reject</button></div>' +
+      '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-ghost btn-sm" id="dl">Download</button><button class="btn btn-ghost btn-sm" id="del" style="color:var(--err-fg)">Delete</button></div>' +
+      '<div id="mMsg"></div>';
+    $('modal').classList.remove('hide');
+    $('mx').onclick = closeModal;
+    $('mBody').querySelectorAll('[data-st]').forEach(function (b) { b.onclick = function () { review(r, b.dataset.st); }; });
+    $('dl').onclick = async function () {
+      try { var u = await S.signedUrl('vs-renders', r.video_path, 600); var blob = await (await fetch(u)).blob();
+        var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = (r.ref_number || 'video') + '.' + r.video_path.split('.').pop(); a.click(); } catch (e) { toast(e.message); }
+    };
+    $('del').onclick = async function () {
+      if (!confirm('Delete this submission and its video? This can’t be undone.')) return;
+      try { await S.remove('vs-renders', [r.video_path, r.thumb_path].filter(Boolean)); await S.rest('vs_submissions?id=eq.' + r.id, { method: 'DELETE' }); closeModal(); loadSubs(); toast('Deleted'); }
+      catch (e) { $('mMsg').innerHTML = '<div class="msg err">' + esc(e.message) + '</div>'; }
+    };
+    try { $('mVideo').src = await S.signedUrl('vs-renders', r.video_path, 3600); } catch (e) { $('mMsg').innerHTML = '<div class="msg err">' + esc(e.message) + '</div>'; }
+  }
+  async function review(r, status) {
+    var note = $('note').value.trim();
+    if (status === 'changes' && !note) { $('mMsg').innerHTML = '<div class="msg err">Write a note so the agent knows what to change.</div>'; $('note').focus(); return; }
+    try {
+      await S.rest('vs_submissions?id=eq.' + r.id, { method: 'PATCH', body: { status: status, review_note: note, reviewed_by: S.userId, reviewed_at: new Date().toISOString() }, prefer: 'return=minimal' });
+      closeModal(); loadSubs(); toast(STATUS[status][0]);
+    } catch (e) { $('mMsg').innerHTML = '<div class="msg err">' + esc(e.message) + '</div>'; }
+  }
+  function closeModal() { $('modal').classList.add('hide'); $('mVideo').pause(); $('mVideo').removeAttribute('src'); $('mVideo').load(); }
+  $('modal').onclick = function (e) { if (e.target === $('modal')) closeModal(); };
+
+  // ================= Assets =================
+  async function loadAssets() {
+    for (var k in assets) {
+      try { assets[k] = (await S.list('vs-assets', k + '/')).filter(function (f) { return f.name && f.id && f.name !== '.emptyFolderPlaceholder'; }).map(function (f) { return k + '/' + f.name; }); }
+      catch (e) { assets[k] = []; }
+      renderAssets(k);
+    }
+  }
+  function niceName(p) { return p.split('/').pop().replace(/^\d{13}-/, '').replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '); }
+  function renderAssets(k) {
+    var el = $('a-' + k);
+    el.innerHTML = assets[k].length ? assets[k].map(function (p) {
+      return '<div class="afile"><button class="ico" data-play="' + esc(p) + '" data-k="' + k + '">▶</button><span title="' + esc(p) + '">' + esc(niceName(p)) + '</span><button class="ico" data-del="' + esc(p) + '" title="Delete">✕</button></div>';
+    }).join('') : '<p class="small muted">Nothing uploaded yet.</p>';
+    el.querySelectorAll('[data-play]').forEach(function (b) {
+      b.onclick = function () {
+        var url = S.publicUrl('vs-assets', b.dataset.play);
+        if (b.dataset.k === 'transitions') { $('mBody').innerHTML = '<button class="x" id="mx">×</button><h2>' + esc(niceName(b.dataset.play)) + '</h2>'; $('modal').classList.remove('hide'); $('mx').onclick = closeModal; $('mVideo').src = url; $('mVideo').play(); }
+        else { var a = new Audio(url); a.play(); setTimeout(function () { a.pause(); }, 12000); }
+      };
+    });
+    el.querySelectorAll('[data-del]').forEach(function (b) {
+      b.onclick = async function () {
+        if (!confirm('Delete ' + niceName(b.dataset.del) + '? Templates using it will fall back to no sound / a fade.')) return;
+        try { await S.remove('vs-assets', [b.dataset.del]); await loadAssets(); } catch (e) { toast(e.message); }
+      };
+    });
+  }
+  document.querySelectorAll('[data-up]').forEach(function (inp) {
+    inp.onchange = async function () {
+      var k = inp.dataset.up, files = Array.from(inp.files);
+      for (var i = 0; i < files.length; i++) {
+        var f = files[i], safe = f.name.toLowerCase().replace(/[^a-z0-9.\-_]+/g, '-');
+        $('assetMsg').innerHTML = '<div class="msg info">Uploading ' + esc(f.name) + '…</div>';
+        try { await S.upload('vs-assets', k + '/' + Date.now() + '-' + safe, f, f.type); }
+        catch (e) { $('assetMsg').innerHTML = '<div class="msg err">' + esc(f.name) + ': ' + esc(e.message) + '</div>'; return; }
+      }
+      $('assetMsg').innerHTML = '<div class="msg ok">Uploaded.</div>'; inp.value = '';
+      loadAssets();
+    };
+  });
+
+  // ================= Templates =================
+  async function loadTemplates() {
+    templates = await S.rest('vs_templates?select=*&order=sort_order.asc,created_at.asc');
+    renderTplList();
+  }
+  function total(cfg) { return (cfg.slots || []).reduce(function (a, s) { return a + (+s.duration || 0); }, 0); }
+  function renderTplList() {
+    $('tplList').innerHTML = templates.map(function (t) {
+      return '<div class="row"><div><h4>' + esc(t.name) + ' ' + (t.active ? '<span class="badge b-approved">Active</span>' : '<span class="badge b-rejected">Hidden</span>') + '</h4>' +
+        '<div class="meta">' + (t.config.slots || []).length + ' scenes · ~' + Math.round(total(t.config)) + 's · voiceover ' + (t.config.voiceover || 'off') + (t.config.music ? ' · ♪ ' + esc(niceName(t.config.music)) + ((t.config.music_choices || []).length ? ' +' + t.config.music_choices.length + ' choices' : '') : '') + ' · ' + (t.config.lang === 'en' ? 'English' : 'Arabic') + '</div>' +
+        '<div class="small muted">' + esc(t.description || '') + '</div></div>' +
+        '<div class="acts"><button class="btn btn-outline btn-sm" data-ed="' + t.id + '">Edit</button></div></div>';
+    }).join('') || '<div class="empty card">No templates yet.</div>';
+    $('tplList').querySelectorAll('[data-ed]').forEach(function (b) { b.onclick = function () { edit(templates.find(function (t) { return t.id === b.dataset.ed; })); }; });
+  }
+  var uid = function () { return 's' + Math.random().toString(36).slice(2, 8); };
+  function blankSlot(kind) {
+    if (kind === 'agentcta') return { id: uid(), label: 'Call to action (you on camera)', kind: 'clip', required: true, duration: 10, fit_clip: true, sound: true,
+      overlay: 'agent', caption: 'Send me the reference on WhatsApp', caption_ar: 'ابعتلي رقم المرجع على واتساب', transition: 'fade', sfx: 'none', motion: 'none' };
+    return { id: uid(), label: kind === 'cta' ? 'Ending' : kind === 'title' ? 'Title card' : 'New scene', kind: kind, required: kind !== 'clip', duration: kind === 'clip' ? 3.5 : 4,
+      overlay: kind === 'clip' ? 'caption' : 'none', caption: kind === 'cta' ? 'Send the reference on WhatsApp' : '', caption_ar: kind === 'cta' ? 'ابعتلنا رقم المرجع على واتساب' : '', transition: 'fade', sfx: 'builtin:swoosh', motion: kind === 'clip' ? 'push' : 'none' };
+  }
+  $('newTpl').onclick = function () {
+    edit({ id: null, name: 'New template', description: '', active: false, sort_order: templates.length + 1,
+      config: { music: null, music_choices: [], lang: 'ar', music_volume: .55, keep_clip_sound: false, voiceover: 'optional', slots: [Object.assign(blankSlot('clip'), { id: 'intro', label: 'Introduction', overlay: 'listing', required: true, sfx: 'builtin:chime' }), blankSlot('clip'), blankSlot('agentcta'), blankSlot('cta')] } });
+  };
+  $('backTpl').onclick = function () { $('tplEdit').classList.add('hide'); $('tplListView').classList.remove('hide'); loadTemplates(); };
+  function edit(t) {
+    editing = JSON.parse(JSON.stringify(t));
+    $('tName').value = editing.name; $('tDesc').value = editing.description || '';
+    $('tVo').value = editing.config.voiceover || 'off'; $('tKeep').checked = !!editing.config.keep_clip_sound;
+    $('tActive').checked = !!editing.active; $('tOrder').value = editing.sort_order || 0;
+    $('tMusic').innerHTML = '<option value="">No music</option>' + assets.music.map(function (p) { return '<option value="' + esc(p) + '">' + esc(niceName(p)) + '</option>'; }).join('');
+    $('tMusic').value = editing.config.music || '';
+    $('tLang').value = editing.config.lang || 'ar';
+    var ch = editing.config.music_choices || [];
+    $('tChoices').innerHTML = assets.music.length ? assets.music.map(function (p) {
+      return '<label><input type="checkbox" value="' + esc(p) + '"' + (ch.indexOf(p) > -1 ? ' checked' : '') + '> ' + esc(niceName(p)) + '</label>';
+    }).join('') : '<span class="small muted">Upload music in “Sounds &amp; effects” first.</span>';
+    $('tVol').value = editing.config.music_volume != null ? editing.config.music_volume : .55; $('tVolV').textContent = Math.round($('tVol').value * 100) + '%';
+    $('delTpl').classList.toggle('hide', !editing.id); $('dupTpl').classList.toggle('hide', !editing.id);
+    $('tplMsg').innerHTML = '';
+    renderEdSlots();
+    $('tplListView').classList.add('hide'); $('tplEdit').classList.remove('hide'); window.scrollTo(0, 0);
+  }
+  $('tVol').oninput = function () { $('tVolV').textContent = Math.round(this.value * 100) + '%'; };
+  function opts(map, val) { return Object.keys(map).map(function (k) { return '<option value="' + esc(k) + '"' + (k === val ? ' selected' : '') + '>' + esc(map[k]) + '</option>'; }).join(''); }
+  function trOpts() { var m = Object.assign({}, VSEngine.TRANSITIONS); assets.transitions.forEach(function (p) { m['asset:' + p] = '🎞 ' + niceName(p); }); return m; }
+  function sfxOpts() { var m = Object.assign({}, VSEngine.SFX); assets.sfx.forEach(function (p) { m['asset:' + p] = '♪ ' + niceName(p); }); return m; }
+  function renderEdSlots() {
+    var sl = editing.config.slots, TR = trOpts(), SX = sfxOpts();
+    $('tTotal').textContent = '~' + total(editing.config).toFixed(1) + 's';
+    $('edSlots').innerHTML = sl.map(function (s, i) {
+      var kindName = s.kind === 'clip' ? (s.overlay === 'agent' ? 'Clip · agent CTA' : 'Clip') : s.kind === 'title' ? 'Title card' : 'Ending (template)';
+      return '<div class="ed-slot" data-i="' + i + '"><div class="hd"><span class="idx label">' + String(i + 1).padStart(2, '0') + ' · ' + kindName + '</span><b></b>' +
+        '<button class="ico" data-mv="-1" title="Move up">↑</button><button class="ico" data-mv="1" title="Move down">↓</button><button class="ico" data-rm title="Remove">✕</button></div>' +
+        '<div class="g"><div><label class="f">Scene name (agents see)</label><input type="text" data-k="label" value="' + esc(s.label) + '"></div>' +
+        '<div><label class="f">Seconds</label><input type="number" data-k="duration" min="1" max="20" step="0.5" value="' + s.duration + '"></div>' +
+        '<div><label class="f">Comes in with</label><select data-k="transition">' + opts(TR, s.transition) + '</select></div>' +
+        '<div><label class="f">Sound <button class="btn-ghost" data-test style="border:0;background:none;cursor:pointer;color:var(--brown);font-weight:700">▶ test</button></label><select data-k="sfx">' + opts(SX, s.sfx) + '</select></div></div>' +
+        '<div class="g2b">' +
+        (s.kind === 'clip'
+          ? '<div><label class="f">On screen</label><select data-k="overlay">' + opts({ none: 'Nothing', caption: 'Caption', listing: 'Listing card', agent: 'Agent name + CTA line' }, s.overlay) + '</select></div>' +
+            '<div><label class="f">Camera</label><select data-k="motion">' + opts({ push: 'Slow push-in', none: 'Still' }, s.motion) + '</select></div>' +
+            '<div><label class="chk" style="min-height:24px"><input type="checkbox" data-k="required"' + (s.required ? ' checked' : '') + '> Required</label>' +
+            '<label class="chk" style="min-height:24px"><input type="checkbox" data-k="sound"' + (s.sound ? ' checked' : '') + '> Keep clip voice</label>' +
+            '<label class="chk" style="min-height:24px"><input type="checkbox" data-k="fit_clip"' + (s.fit_clip ? ' checked' : '') + '> Full clip (max = seconds)</label></div>'
+          : '<div></div><div></div><div></div>') +
+        '<div></div></div>' +
+        '<div class="g3b"><div><label class="f">' + (s.kind === 'clip' ? 'Caption (English)' : s.kind === 'cta' ? 'CTA line (English)' : 'Headline (English, blank = area)') + '</label><input type="text" data-k="caption" value="' + esc(s.caption || '') + '"></div>' +
+        '<div><label class="f">' + (s.kind === 'clip' ? 'Caption (Arabic)' : s.kind === 'cta' ? 'CTA line (Arabic)' : 'Headline (Arabic)') + '</label><input type="text" class="ar" dir="rtl" data-k="caption_ar" value="' + esc(s.caption_ar || '') + '"></div></div>' +
+        '</div>';
+    }).join('');
+    $('edSlots').querySelectorAll('.ed-slot').forEach(function (box) {
+      var i = +box.dataset.i, s = sl[i];
+      box.querySelectorAll('[data-k]').forEach(function (inp) {
+        inp.oninput = inp.onchange = function () {
+          var k = inp.dataset.k;
+          s[k] = inp.type === 'checkbox' ? inp.checked : inp.type === 'number' ? +inp.value : inp.value;
+          if (k === 'duration') $('tTotal').textContent = '~' + total(editing.config).toFixed(1) + 's';
+        };
+      });
+      box.querySelector('[data-test]').onclick = function (e) { e.preventDefault(); sfxPlayer.previewSfx(s.sfx); };
+      box.querySelector('[data-rm]').onclick = function () { sl.splice(i, 1); renderEdSlots(); };
+      box.querySelectorAll('[data-mv]').forEach(function (b) {
+        b.onclick = function () { var j = i + +b.dataset.mv; if (j < 0 || j >= sl.length) return; var t = sl[i]; sl[i] = sl[j]; sl[j] = t; renderEdSlots(); };
+      });
+    });
+  }
+  document.querySelectorAll('[data-add]').forEach(function (b) {
+    b.onclick = function () {
+      var sl = editing.config.slots, s = blankSlot(b.dataset.add);
+      var ctaAt = sl.findIndex(function (x) { return x.kind === 'cta'; });
+      if (b.dataset.add !== 'cta' && b.dataset.add !== 'title' && ctaAt > -1) sl.splice(ctaAt, 0, s); else sl.push(s);
+      renderEdSlots();
+    };
+  });
+  function collect() {
+    editing.name = $('tName').value.trim() || 'Untitled';
+    editing.description = $('tDesc').value.trim();
+    editing.active = $('tActive').checked; editing.sort_order = +$('tOrder').value || 0;
+    editing.config.voiceover = $('tVo').value; editing.config.keep_clip_sound = $('tKeep').checked;
+    editing.config.music = $('tMusic').value || null; editing.config.music_volume = +$('tVol').value;
+    editing.config.lang = $('tLang').value;
+    editing.config.music_choices = Array.from($('tChoices').querySelectorAll('input:checked')).map(function (i) { return i.value; });
+    // unique, slug-safe slot ids
+    var seen = {};
+    editing.config.slots.forEach(function (s) { if (!s.id || seen[s.id]) s.id = uid(); seen[s.id] = 1; s.duration = Math.max(1, +s.duration || 3); });
+    return { name: editing.name, description: editing.description, active: editing.active, sort_order: editing.sort_order, config: editing.config };
+  }
+  $('saveTpl').onclick = async function () {
+    var body = collect();
+    if (!body.config.slots.length) { $('tplMsg').innerHTML = '<div class="msg err">Add at least one scene.</div>'; return; }
+    try {
+      if (editing.id) await S.rest('vs_templates?id=eq.' + editing.id, { method: 'PATCH', body: body, prefer: 'return=minimal' });
+      else { var r = await S.rest('vs_templates', { method: 'POST', body: body, prefer: 'return=representation' }); editing.id = r[0].id; }
+      $('tplMsg').innerHTML = '<div class="msg ok">Saved. ' + (body.active ? 'Agents can use it now.' : 'It is hidden from agents until you tick Active.') + '</div>';
+      $('delTpl').classList.remove('hide'); $('dupTpl').classList.remove('hide');
+    } catch (e) { $('tplMsg').innerHTML = '<div class="msg err">' + esc(e.message) + '</div>'; }
+  };
+  $('dupTpl').onclick = function () { collect(); var c = JSON.parse(JSON.stringify(editing)); c.id = null; c.name += ' (copy)'; c.active = false; edit(c); };
+  $('delTpl').onclick = async function () {
+    if (!editing.id || !confirm('Delete “' + editing.name + '”? Past videos stay, agents just can’t pick it anymore.')) return;
+    try { await S.rest('vs_templates?id=eq.' + editing.id, { method: 'DELETE' }); $('backTpl').click(); } catch (e) { $('tplMsg').innerHTML = '<div class="msg err">' + esc(e.message) + '</div>'; }
+  };
+
+  // ================= Agents =================
+  async function loadAgents() {
+    try { agents = await S.rest('vs_agents?select=*&order=full_name.asc'); renderAgents(); }
+    catch (e) { $('agRows').innerHTML = '<tr><td colspan="6">' + esc(e.message) + '</td></tr>'; }
+  }
+  function renderAgents() {
+    $('agRows').innerHTML = agents.map(function (a) {
+      return '<tr data-id="' + a.user_id + '"><td><input type="text" data-k="full_name" value="' + esc(a.full_name) + '"></td>' +
+        '<td><input type="text" data-k="area" value="' + esc(a.area || '') + '"></td>' +
+        '<td><input type="tel" data-k="whatsapp" value="' + esc(a.whatsapp || '') + '"></td>' +
+        '<td><select data-k="role">' + opts({ agent: 'Agent', admin: 'Admin' }, a.role) + '</select></td>' +
+        '<td><input type="checkbox" data-k="active"' + (a.active ? ' checked' : '') + ' style="width:18px;height:18px;accent-color:var(--brown)"></td>' +
+        '<td><button class="btn btn-outline btn-sm" data-save>Save</button></td></tr>';
+    }).join('') || '<tr><td colspan="6" class="muted">No agents yet.</td></tr>';
+    $('agRows').querySelectorAll('tr[data-id]').forEach(function (tr) {
+      tr.querySelector('[data-save]').onclick = async function () {
+        var body = {}; tr.querySelectorAll('[data-k]').forEach(function (i) { body[i.dataset.k] = i.type === 'checkbox' ? i.checked : i.value.trim(); });
+        try { await S.rest('vs_agents?user_id=eq.' + tr.dataset.id, { method: 'PATCH', body: body, prefer: 'return=minimal' }); toast('Saved'); }
+        catch (e) { toast(e.message); }
+      };
+    });
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Video Studio — Elevate Estates</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#EDE8E0">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Nunito+Sans:wght@400;600;700&family=Almarai:wght@400;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/vs-studio.css">
+<style>
+  .musics{display:grid;gap:8px}
+  .mu{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:#fff;cursor:pointer}
+  .mu.on{border-color:var(--brown);box-shadow:0 0 0 3px rgba(122,82,48,.14)}
+  .mu input{accent-color:var(--brown);width:18px;height:18px}
+  .mu span{flex:1;font-weight:600;color:var(--oak)}
+  .mu small{color:var(--tan);font-weight:700;font-size:11px;letter-spacing:.1em}
+  .mu button{border:1px solid var(--line);background:var(--off);border-radius:20px;width:34px;height:34px;cursor:pointer;color:var(--brown)}
+</style>
+</head>
+<body>
+
+<!-- ============ Sign in ============ -->
+<section id="authView" class="auth hide">
+  <form class="card" id="loginForm">
+    <img id="authLogo" alt="Elevate Estates">
+    <div class="label">Agents</div>
+    <h1>Video <em>studio</em></h1>
+    <p class="muted small" style="margin:0 0 18px">Sign in with the account Elevate gave you.</p>
+    <div class="grid">
+      <div><label class="f" for="email">Email</label><input type="email" id="email" autocomplete="username" required></div>
+      <div><label class="f" for="pw">Password</label><input type="password" id="pw" autocomplete="current-password" required></div>
+    </div>
+    <div id="authMsg"></div>
+    <button class="btn btn-primary btn-block" style="margin-top:16px" id="loginBtn">Sign in</button>
+    <button type="button" class="btn btn-ghost btn-block" id="forgotBtn" style="margin-top:6px">Forgot password?</button>
+  </form>
+</section>
+
+<!-- ============ App ============ -->
+<div id="appView" class="hide">
+  <header class="top">
+    <img id="topLogo" alt="Elevate Estates">
+    <div class="tabs">
+      <button id="tabNew" class="on">New video</button>
+      <button id="tabMine">My videos<span class="n hide" id="mineCount"></span></button>
+    </div>
+    <div class="sp"></div>
+    <div class="who"><b id="whoName"></b><button class="btn btn-ghost btn-sm" id="logoutBtn" style="padding:0">Sign out</button></div>
+  </header>
+
+  <!-- ----- New video ----- -->
+  <main class="wrap" id="newView">
+    <div class="label">Listing video</div>
+    <h1>Build your <em>tour</em></h1>
+    <p class="lead">Pick a template, fill in the listing, and drop one clip into each scene. The studio stitches them into one branded Reel, which goes to Elevate for approval.</p>
+    <div id="resubBanner" class="msg info hide"></div>
+
+    <div class="studio">
+      <div>
+        <!-- 1 template -->
+        <section class="card step">
+          <div class="step-h"><span class="num">1</span><div><h2>Template</h2><p>The look, scene order, music and effects.</p></div></div>
+          <div class="tpls" id="tpls"><div class="muted small">Loading templates…</div></div>
+        </section>
+
+        <!-- 2 listing -->
+        <section class="card step">
+          <div class="step-h"><span class="num">2</span><div><h2>Listing details</h2><p>Shown on the intro card and the ending.</p></div></div>
+          <div class="finder">
+            <label class="f" for="find">Reference number</label>
+            <div class="finder-box"><input type="search" id="find" placeholder="Type the reference or area, e.g. ELV-AH-1212 or Hazmieh" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search" role="combobox" aria-expanded="false" aria-controls="findResults" aria-autocomplete="list">
+              <div class="results hide" id="findResults" role="listbox"></div>
+            </div>
+            <p class="small muted" id="findNote" style="margin:6px 0 0">Pick the listing and its details fill in below. You can still change anything after.</p>
+          </div>
+          <div class="grid g2" style="margin-top:14px">
+            <div><label class="f" for="type">Property type</label>
+              <select id="type"><option>Apartment</option><option>Duplex</option><option>Penthouse</option><option>Villa</option><option>Chalet</option><option>Studio</option><option>Office</option><option>Shop</option><option>Warehouse</option><option>Building</option><option>Land</option></select></div>
+            <div><label class="f">Offer</label>
+              <div class="seg"><label><input type="radio" name="offer" value="sale" checked><span>Sale</span></label><label><input type="radio" name="offer" value="rent"><span>Rent</span></label></div></div>
+            <div><label class="f" for="area">Area</label><input type="text" id="area" placeholder="Hadath"></div>
+            <div><label class="f" for="price">Price (USD)</label><input type="text" id="price" inputmode="numeric" placeholder="250000"></div>
+          </div>
+          <div class="grid g4" style="margin-top:14px">
+            <div class="bb"><label class="f" for="beds">Bedrooms</label><input type="number" id="beds" min="0" inputmode="numeric"></div>
+            <div class="bb"><label class="f" for="baths">Bathrooms</label><input type="number" id="baths" min="0" inputmode="numeric"></div>
+            <div><label class="f" for="size">Size m²</label><input type="number" id="size" min="0" inputmode="numeric"></div>
+            <div><label class="f" for="terrace">Terrace m²</label><input type="number" id="terrace" min="0" inputmode="numeric"></div>
+          </div>
+          <div class="grid g2" style="margin-top:14px">
+            <div><label class="f" for="ref">Reference shown on video</label><input type="text" id="ref" placeholder="ELV-AH-1212" autocapitalize="characters"></div>
+            <div><label class="f" for="whatsapp">WhatsApp on end card</label><input type="tel" id="whatsapp" placeholder="+961 …"></div>
+          </div>
+          <div class="grid g2" style="margin-top:14px">
+            <div><label class="f">Caption language</label>
+              <div class="seg"><label><input type="radio" name="lang" value="ar" checked><span style="font-family:Almarai,sans-serif">عربي</span></label><label><input type="radio" name="lang" value="en"><span>English</span></label></div></div>
+            <div class="small muted" style="align-self:end;padding-bottom:6px">Arabic uses Almarai, right-to-left. Prices, m² and the reference stay in English digits.</div>
+          </div>
+          <div style="margin-top:14px"><label class="f">Framing</label>
+            <div class="seg"><label><input type="radio" name="fit" value="fill" checked><span>Fill screen</span></label><label><input type="radio" name="fit" value="fit"><span>Show whole video</span></label></div></div>
+        </section>
+
+        <!-- 3 scenes -->
+        <section class="card step">
+          <div class="step-h"><span class="num">3</span><div><h2>Scenes</h2><p>Add one clip per scene. Vertical (9:16) clips look best. Skip optional scenes you don't have.</p></div></div>
+          <div class="slots" id="slots"><div class="muted small">Choose a template first.</div></div>
+        </section>
+
+        <!-- music -->
+        <section class="card step hide" id="musicStep">
+          <div class="step-h"><span class="num">♪</span><div><h2>Music</h2><p>Pick a track from the ones Elevate approved for this template.</p></div></div>
+          <div class="musics" id="musics"></div>
+        </section>
+
+        <!-- 4 voiceover -->
+        <section class="card step hide" id="voStep">
+          <div class="step-h"><span class="num">4</span><div><h2>Voiceover <span class="badge b-opt" id="voReq">Optional</span></h2><p>Record yourself or upload an audio file. The music drops automatically while you speak.</p></div></div>
+          <div class="vo">
+            <button class="btn btn-outline" id="recBtn">● Record</button>
+            <label class="btn btn-outline">Upload audio<input type="file" id="voFile" accept="audio/*" class="hide"></label>
+            <button class="btn btn-ghost hide" id="voClear">Remove</button>
+            <span id="recState" class="small muted"></span>
+          </div>
+          <audio id="voPlayer" controls class="hide"></audio>
+        </section>
+      </div>
+
+      <!-- stage -->
+      <aside class="stage">
+        <div class="cv-wrap">
+          <canvas id="cv" width="1080" height="1920"></canvas>
+          <div class="cv-empty" id="cvEmpty"><div><img id="emptyIcon" alt=""><br>Your preview appears here</div></div>
+        </div>
+        <div class="transport">
+          <button class="btn btn-outline" id="previewBtn" disabled>▶ Preview</button>
+          <button class="btn btn-primary" id="submitBtn" disabled>Submit for approval</button>
+        </div>
+        <div class="bar hide" id="bar"><div></div></div>
+        <div class="status" id="status"></div>
+        <p class="small muted" style="margin-top:4px">Keep this screen open while it renders. A 30-second video takes about 30 seconds.</p>
+      </aside>
+    </div>
+  </main>
+
+  <!-- ----- My videos ----- -->
+  <main class="wrap hide" id="mineView">
+    <div class="label">Submissions</div>
+    <h1>My <em>videos</em></h1>
+    <p class="lead">Approved videos are ready to download and post. If changes are requested, open the note, fix the video and resubmit.</p>
+    <div class="list" id="mineList"></div>
+  </main>
+</div>
+
+<div class="modal hide" id="modal"><div class="box"><video id="mVideo" controls playsinline></video><div id="mBody"></div></div></div>
+<input type="file" id="clipPicker" accept="video/*" class="hide">
+
+<script src="js/vs-brand.js"></script>
+<script src="js/vs-supa.js"></script>
+<script src="js/vs-engine.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var S = VSupa, B = window.VS_BRAND || {};
+  var ASSET_BASE = S.config.url + '/storage/v1/object/public/vs-assets/';
+  var me = null, templates = [], tpl = null, media = {}, voBlob = null, resub = null, dirty = true, busy = false, musicPick = null, audition = null;
+  var engine = VSEngine.create($('cv'), { assetBase: ASSET_BASE, logos: { iconWhite: B.iconWhite, logoCream: B.logoCream } });
+  var DRAFT = 'vs_listing_draft_v1';
+
+  $('authLogo').src = B.logoBrown; $('topLogo').src = B.logoBrown; $('emptyIcon').src = B.iconWhite;
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function toast(t) { var d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(function () { d.remove(); }, 3200); }
+  function status(t, err) { $('status').textContent = t || ''; $('status').style.color = err ? 'var(--err-fg)' : ''; }
+  function fmtDur(s) { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  function uuid() { return (crypto.randomUUID && crypto.randomUUID()) || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) { var r = Math.random() * 16 | 0; return (c === 'x' ? r : r & 3 | 8).toString(16); }); }
+  function when(d) { return new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+  var STATUS = { pending: ['Pending review', 'b-pending'], approved: ['Approved', 'b-approved'], changes: ['Changes requested', 'b-changes'], rejected: ['Rejected', 'b-rejected'] };
+
+  // ================= Auth =================
+  async function boot() {
+    if (!S.session) return showAuth();
+    try {
+      me = await S.me();
+      if (!me || !me.active) { await S.signOut(); return showAuth('This account is not set up for the studio yet. Ask Elevate admin.'); }
+      $('whoName').textContent = me.full_name || S.email;
+      $('authView').classList.add('hide'); $('appView').classList.remove('hide');
+      restoreDraft(); loadTemplates(); loadMine();
+    } catch (e) { if (e.message === 'NOT_SIGNED_IN') showAuth(); else showAuth(e.message); }
+  }
+  function showAuth(m) {
+    $('appView').classList.add('hide'); $('authView').classList.remove('hide');
+    $('authMsg').innerHTML = m ? '<div class="msg err">' + esc(m) + '</div>' : '';
+  }
+  $('loginForm').onsubmit = async function (e) {
+    e.preventDefault(); $('loginBtn').disabled = true; $('authMsg').innerHTML = '';
+    try { await S.signIn($('email').value.trim(), $('pw').value); await boot(); }
+    catch (err) { $('authMsg').innerHTML = '<div class="msg err">' + esc(/invalid/i.test(err.message) ? 'Wrong email or password.' : err.message) + '</div>'; }
+    $('loginBtn').disabled = false;
+  };
+  $('forgotBtn').onclick = async function () {
+    var em = $('email').value.trim(); if (!em) { $('authMsg').innerHTML = '<div class="msg info">Type your email first, then tap “Forgot password?”.</div>'; return; }
+    try { await S.resetPassword(em); $('authMsg').innerHTML = '<div class="msg ok">Check your email for a reset link.</div>'; }
+    catch (err) { $('authMsg').innerHTML = '<div class="msg err">' + esc(err.message) + '</div>'; }
+  };
+  $('logoutBtn').onclick = async function () { await S.signOut(); location.reload(); };
+
+  // ================= Tabs =================
+  function tab(which) {
+    $('tabNew').classList.toggle('on', which === 'new'); $('tabMine').classList.toggle('on', which === 'mine');
+    $('newView').classList.toggle('hide', which !== 'new'); $('mineView').classList.toggle('hide', which !== 'mine');
+    if (which === 'mine') loadMine();
+    window.scrollTo(0, 0);
+  }
+  $('tabNew').onclick = function () { tab('new'); };
+  $('tabMine').onclick = function () { tab('mine'); };
+
+  // ================= Listing =================
+  var FIELDS = ['type', 'area', 'price', 'beds', 'baths', 'size', 'terrace', 'ref', 'whatsapp'];
+  function listing() {
+    var l = {}; FIELDS.forEach(function (f) { l[f] = $(f).value.trim(); });
+    l.offer = document.querySelector('input[name=offer]:checked').value;
+    l.lang = lang();
+    if (me) { l.agent_name = me.full_name || ''; l.agent_area = me.area || ''; }
+    l.ref = l.ref.toUpperCase();
+    if (musicPick !== null) l.music = musicPick || '';
+    return l;
+  }
+  function setListing(l) {
+    l = l || {};
+    FIELDS.forEach(function (f) { if (l[f] != null) $(f).value = l[f]; });
+    if (l.offer) document.querySelector('input[name=offer][value=' + l.offer + ']').checked = true;
+    if (l.lang) document.querySelector('input[name=lang][value=' + l.lang + ']').checked = true;
+    toggleBeds();
+  }
+  function lang() { return document.querySelector('input[name=lang]:checked').value; }
+  function setLang(v) {
+    var old = lang(); if (v === old) return;
+    document.querySelector('input[name=lang][value=' + v + ']').checked = true;
+    onLangChange(old);
+  }
+  function onLangChange(old) {
+    // captions the agent didn't customise follow the new language
+    if (tpl) tpl.config.slots.forEach(function (s) {
+      var m = media[s.id]; if (!m || m.caption == null) return;
+      if (m.caption === VSEngine.slotCaption(s, { lang: old })) m.caption = null;
+    });
+    $('area').placeholder = lang() === 'ar' ? 'الحدث / Hadath' : 'Hadath';
+    dirty = true; renderSlots(); schedulePreview();
+  }
+  document.querySelectorAll('input[name=lang]').forEach(function (r) {
+    r.addEventListener('change', function () { try { localStorage.setItem('vs_lang_touched', '1'); } catch (e) {} onLangChange(r.value === 'ar' ? 'en' : 'ar'); });
+  });
+  function framing() { return document.querySelector('input[name=fit]:checked').value; }
+  function toggleBeds() {
+    var no = { Office: 1, Shop: 1, Warehouse: 1, Land: 1, Building: 1 }[$('type').value];
+    document.querySelectorAll('.bb').forEach(function (d) { d.classList.toggle('hide', !!no); });
+  }
+  function restoreDraft() {
+    try { var d = JSON.parse(localStorage.getItem(DRAFT) || 'null'); if (d) setListing(d); } catch (e) {}
+    if (!$('whatsapp').value && me && me.whatsapp) $('whatsapp').value = me.whatsapp;
+  }
+  document.querySelectorAll('#newView input, #newView select').forEach(function (el) {
+    if (el.id === 'clipPicker' || el.id === 'voFile' || el.id === 'find') return;
+    el.addEventListener('input', function () {
+      if (el.id === 'type') toggleBeds();
+      dirty = true; try { localStorage.setItem(DRAFT, JSON.stringify(listing())); } catch (e) {}
+      schedulePreview();
+    });
+  });
+
+  // ================= Find a listing by reference =================
+  // Reads the website's listed properties (same public data the site shows)
+  // and fills the listing fields from the one the agent picks.
+  var TYPE_MAP = { apartment: 'Apartment', duplex: 'Duplex', penthouse: 'Penthouse', villa: 'Villa', chalet: 'Chalet', studio: 'Studio',
+    office: 'Office', shop: 'Shop', warehouse: 'Warehouse', building: 'Building', land: 'Land' };
+  var NON_RES = { Office: 1, Shop: 1, Warehouse: 1, Land: 1, Building: 1 };
+  var listings = null, listingsLoad = null, shown = [], active = -1;
+  function norm(v) { return String(v || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+  function money(n) { return '$' + Number(n).toLocaleString('en-US'); }
+  function closedAs(l) {
+    var words = [l.availability].concat(Array.isArray(l.tags) ? l.tags : [])
+      .filter(function (v) { return typeof v === 'string'; }).map(function (v) { return v.trim().toLowerCase(); });
+    if (words.some(function (w) { return /^sold/.test(w); })) return 'Sold';
+    if (words.some(function (w) { return /^(rented|leased)/.test(w); })) return 'Rented';
+    return '';
+  }
+  function loadListings() {
+    if (listings) return Promise.resolve(listings);
+    if (!listingsLoad) {
+      listingsLoad = fetch(VSupa.url + '/rest/v1/properties?listed=eq.true&select=id,title,location,price,sqm,beds,baths,type,purpose,availability,tags&order=created_at.desc',
+        { headers: { apikey: VSupa.anonKey, Authorization: 'Bearer ' + VSupa.anonKey } })
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function (rows) { listings = Array.isArray(rows) ? rows : []; return listings; })
+        .finally(function () { listingsLoad = null; });
+    }
+    return listingsLoad;
+  }
+  // Reference matches first, then area or title. Empty search shows the newest six.
+  function matches(q) {
+    var n = norm(q);
+    if (!n) return listings.slice(0, 6);
+    var ref = [], other = [];
+    listings.forEach(function (l) {
+      if (norm(l.id).indexOf(n) > -1) ref.push(l);
+      else if (norm(l.location).indexOf(n) > -1 || norm(l.title).indexOf(n) > -1) other.push(l);
+    });
+    return ref.concat(other).slice(0, 8);
+  }
+  function describe(l) {
+    var parts = [l.location, TYPE_MAP[String(l.type || '').toLowerCase()] || l.type];
+    if (l.beds) parts.push(l.beds + ' bed');
+    if (l.sqm) parts.push(l.sqm + ' m²');
+    if (l.price) parts.push(money(l.price) + (l.purpose === 'rent' ? '/mo' : ''));
+    return parts.filter(Boolean).join(', ');
+  }
+  function openResults(open) {
+    $('findResults').classList.toggle('hide', !open);
+    $('find').setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  function resultsMessage(text, retry) {
+    var box = $('findResults'); box.replaceChildren(); openResults(true);
+    var p = document.createElement('p'); p.textContent = text;
+    if (retry) {
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Try again';
+      b.addEventListener('click', function () { showResults(); });
+      p.append(' ', b);
+    }
+    box.append(p); shown = []; active = -1;
+  }
+  function paintActive() {
+    $('findResults').querySelectorAll('button[data-i]').forEach(function (b, i) {
+      b.classList.toggle('on', i === active); b.setAttribute('aria-selected', i === active ? 'true' : 'false');
+      if (i === active) b.scrollIntoView({ block: 'nearest' });
+    });
+  }
+  async function showResults() {
+    var q = $('find').value;
+    if (!listings) {
+      resultsMessage('Loading listings…');
+      try { await loadListings(); }
+      catch (e) { resultsMessage('Couldn’t load the listings. Check your connection.', true); return; }
+      if (q !== $('find').value) return; // they kept typing; the newer call paints
+    }
+    shown = matches(q); active = -1;
+    if (!shown.length) { resultsMessage('No listing matches “' + q.trim() + '”. Try the last digits of the reference, or the area.'); return; }
+    var box = $('findResults'); box.replaceChildren(); openResults(true);
+    shown.forEach(function (l, i) {
+      var b = document.createElement('button'); b.type = 'button'; b.dataset.i = i; b.setAttribute('role', 'option');
+      var ref = document.createElement('b'); ref.textContent = l.id; b.append(ref);
+      var closed = closedAs(l);
+      if (closed) { var t = document.createElement('span'); t.className = 'tag'; t.textContent = closed; b.append(t); }
+      var meta = document.createElement('small'); meta.textContent = describe(l); b.append(meta);
+      b.addEventListener('click', function () { fillFrom(l); });
+      box.append(b);
+    });
+  }
+  function hideResults() { openResults(false); shown = []; active = -1; }
+  function fillFrom(l) {
+    var type = TYPE_MAP[String(l.type || '').toLowerCase()];
+    if (type) $('type').value = type;
+    var offer = l.purpose === 'rent' ? 'rent' : 'sale';
+    document.querySelector('input[name=offer][value=' + offer + ']').checked = true;
+    // the website keeps "Street, Area"; the video shows the area
+    $('area').value = String(l.location || '').split(',')[0].trim();
+    $('price').value = l.price ? String(l.price) : '';
+    $('beds').value = l.beds || '';
+    $('baths').value = l.baths || '';
+    $('size').value = l.sqm || '';
+    $('ref').value = String(l.id || '').toUpperCase();
+    $('find').value = l.id;
+    hideResults(); toggleBeds();
+    dirty = true; try { localStorage.setItem(DRAFT, JSON.stringify(listing())); } catch (e) {}
+    schedulePreview();
+    var missing = [!l.price && 'price', !l.sqm && 'size', !l.beds && type && !NON_RES[type] && 'bedrooms'].filter(Boolean);
+    $('findNote').textContent = 'Filled in from ' + l.id + '.' +
+      (!type ? ' Choose the property type yourself; the website lists it as “' + (l.type || 'unknown') + '”.' : '') +
+      (missing.length ? ' The website has no ' + missing.join(' or ') + ' for it, so add it below if you want it on the video.'
+        : ' Check the details below, and add the terrace size if there is one.');
+  }
+  $('find').addEventListener('focus', showResults);
+  $('find').addEventListener('input', showResults);
+  $('find').addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!shown.length) return;
+      e.preventDefault();
+      active = (active + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length;
+      paintActive();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (shown.length) fillFrom(shown[active >= 0 ? active : 0]);
+    } else if (e.key === 'Escape') hideResults();
+  });
+  document.addEventListener('pointerdown', function (e) { if (!e.target.closest('.finder')) hideResults(); });
+
+  // ================= Templates =================
+  async function loadTemplates() {
+    try {
+      templates = await S.rest('vs_templates?select=*&active=eq.true&order=sort_order.asc,created_at.asc');
+      renderTemplates();
+      if (!tpl && templates[0]) pickTemplate(templates[0].id);
+    } catch (e) { $('tpls').innerHTML = '<div class="msg err">Could not load templates: ' + esc(e.message) + '</div>'; }
+  }
+  function tplDuration(t) { return (t.config.slots || []).reduce(function (a, s) { return a + (+s.duration || 0); }, 0); }
+  function renderTemplates() {
+    if (!templates.length) { $('tpls').innerHTML = '<div class="muted small">No templates yet. Ask Elevate admin to publish one.</div>'; return; }
+    $('tpls').innerHTML = templates.map(function (t) {
+      return '<button class="tpl' + (tpl && tpl.id === t.id ? ' on' : '') + '" data-id="' + t.id + '">' +
+        '<span class="dur">~' + Math.round(tplDuration(t)) + 's</span><h3>' + esc(t.name) + '</h3><p>' + esc(t.description || '') + '</p>' +
+        '<div class="chips">' + (t.config.slots || []).map(function (s) { return '<span>' + esc(s.label) + '</span>'; }).join('') + '</div></button>';
+    }).join('');
+    $('tpls').querySelectorAll('.tpl').forEach(function (b) { b.onclick = function () { pickTemplate(b.dataset.id); }; });
+  }
+  function pickTemplate(id) {
+    var t = templates.find(function (x) { return x.id === id; }); if (!t || busy) return;
+    tpl = t; dirty = true;
+    // keep clips whose slot ids still exist
+    var keep = {}; (t.config.slots || []).forEach(function (s) { if (media[s.id]) keep[s.id] = media[s.id]; });
+    media = keep;
+    if (!resub && t.config.lang && !localStorage.getItem('vs_lang_touched')) setLang(t.config.lang);
+    musicPick = null; renderMusic();
+    renderTemplates(); renderSlots();
+    var vo = t.config.voiceover || 'off';
+    $('voStep').classList.toggle('hide', vo === 'off');
+    $('voReq').textContent = vo === 'required' ? 'Required' : 'Optional';
+    $('voReq').className = 'badge ' + (vo === 'required' ? 'b-req' : 'b-opt');
+    schedulePreview();
+  }
+
+  // ================= Scenes =================
+  var pickingSlot = null;
+  function renderSlots() {
+    var slots = (tpl && tpl.config.slots) || [];
+    $('slots').innerHTML = slots.map(function (s, i) {
+      var m = media[s.id], isClip = s.kind === 'clip';
+      var thumb = isClip
+        ? '<div class="thumb' + (m ? ' has' : '') + '" data-pick="' + s.id + '">' + (m && m.thumb ? '<img src="' + m.thumb + '" alt="">' : '<span class="plus">+</span>') + '</div>'
+        : '<div class="thumb card-slot"><img src="' + B.iconWhite + '" alt=""></div>';
+      var hint = s.overlay === 'listing' ? 'listing card shows on top' : s.overlay === 'agent' ? 'film yourself saying the call to action, your voice is kept and your name shows' : 'tap + to add a clip';
+      var meta = isClip
+        ? (m ? (s.fit_clip ? 'Uses your whole clip, up to ' + s.duration + 's (' + Math.min(m.dur - (m.trim || 0), s.duration).toFixed(1) + 's)' : 'Uses ' + s.duration + 's of a ' + m.dur.toFixed(1) + 's clip')
+             : (s.fit_clip ? 'Up to ' + s.duration + 's' : s.duration + 's') + ' · ' + hint)
+        : (s.kind === 'cta' ? 'Elevate ending (template): logo, reference, WhatsApp, website' : 'Auto title card from the listing') + ' · ' + s.duration + 's';
+      var cap = (s.overlay === 'caption' || s.overlay === 'agent' || s.kind !== 'clip')
+        ? '<input type="text" dir="auto" data-cap="' + s.id + '" value="' + esc(m && m.caption != null ? m.caption : VSEngine.slotCaption(s, { lang: lang() })) + '" placeholder="' + (s.kind === 'clip' ? (lang() === 'ar' ? 'كتابة على الشاشة (اختياري)' : 'Caption on screen (optional)') : (lang() === 'ar' ? 'العنوان' : 'Headline')) + '"' + (lang() === 'ar' ? ' style="font-family:Almarai,sans-serif"' : '') + '>' : '';
+      var trim = isClip && m && !s.fit_clip && m.dur > s.duration + .2
+        ? '<div class="trim"><span>Start at</span><input type="range" data-trim="' + s.id + '" min="0" max="' + (m.dur - s.duration).toFixed(2) + '" step="0.1" value="' + (m.trim || 0) + '"><span data-tv="' + s.id + '">' + (m.trim || 0).toFixed(1) + 's</span></div>' : '';
+      var acts = isClip && m ? '<div class="acts"><button class="btn btn-ghost btn-sm" data-pick="' + s.id + '">Replace</button><button class="btn btn-ghost btn-sm" data-rm="' + s.id + '">Remove</button></div>' : '';
+      return '<div class="slot" id="slot-' + s.id + '">' + thumb + '<div><div class="slot-h"><span class="idx">' + String(i + 1).padStart(2, '0') + '</span><b>' + esc(s.label) + '</b>' +
+        (isClip ? (s.required ? '<span class="badge b-req">Required</span>' : '<span class="badge b-opt">Optional</span>') : '') +
+        '</div><div class="slot-meta">' + meta + '</div>' + cap + trim + acts + '</div></div>';
+    }).join('') || '<div class="muted small">This template has no scenes.</div>';
+
+    $('slots').querySelectorAll('[data-pick]').forEach(function (el) { el.onclick = function () { if (busy) return; pickingSlot = el.dataset.pick; $('clipPicker').value = ''; $('clipPicker').click(); }; });
+    $('slots').querySelectorAll('[data-rm]').forEach(function (el) { el.onclick = function () { if (busy) return; var m = media[el.dataset.rm]; if (m) URL.revokeObjectURL(m.src); delete media[el.dataset.rm]; dirty = true; renderSlots(); schedulePreview(); }; });
+    $('slots').querySelectorAll('[data-cap]').forEach(function (el) {
+      el.oninput = function () { var id = el.dataset.cap; media[id] = media[id] || { caption: '' }; media[id].caption = el.value; dirty = true; schedulePreview(); };
+    });
+    $('slots').querySelectorAll('[data-trim]').forEach(function (el) {
+      el.oninput = function () { var id = el.dataset.trim; media[id].trim = +el.value; document.querySelector('[data-tv="' + id + '"]').textContent = (+el.value).toFixed(1) + 's'; };
+      el.onchange = async function () { var id = el.dataset.trim; dirty = true; media[id].thumb = await frameThumb(media[id].src, media[id].trim + .3); renderSlots(); schedulePreview(id); };
+    });
+    updateButtons();
+  }
+  function frameThumb(src, t) {
+    return new Promise(function (res) {
+      var v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = src;
+      var done = false;
+      function fin(url) { if (done) return; done = true; v.removeAttribute('src'); v.load(); res(url); }
+      v.onloadeddata = function () { v.currentTime = Math.min(t || .3, Math.max(0, v.duration - .1)); };
+      v.onseeked = function () {
+        try {
+          var c = document.createElement('canvas'); c.width = 152; c.height = 270; var g = c.getContext('2d');
+          var s = Math.max(152 / v.videoWidth, 270 / v.videoHeight), w = v.videoWidth * s, h = v.videoHeight * s;
+          g.drawImage(v, (152 - w) / 2, (270 - h) / 2, w, h); fin(c.toDataURL('image/jpeg', .7));
+        } catch (e) { fin(null); }
+      };
+      v.onerror = function () { fin(null); };
+      setTimeout(function () { fin(null); }, 8000);
+    });
+  }
+  function probe(src) {
+    return new Promise(function (res, rej) {
+      var v = document.createElement('video'); v.muted = true; v.preload = 'metadata'; v.src = src;
+      v.onloadedmetadata = function () { res({ dur: v.duration, w: v.videoWidth, h: v.videoHeight }); };
+      v.onerror = function () { rej(new Error('UNPLAYABLE')); };
+      setTimeout(function () { rej(new Error('UNPLAYABLE')); }, 12000);
+    });
+  }
+  $('clipPicker').onchange = async function () {
+    var f = this.files[0], id = pickingSlot; if (!f || !id) return;
+    var slot = tpl.config.slots.find(function (s) { return s.id === id; });
+    var src = URL.createObjectURL(f);
+    status('Reading ' + f.name + '…');
+    try {
+      var info = await probe(src);
+      if (!info.w) throw new Error('UNPLAYABLE');
+      if (media[id] && media[id].src) URL.revokeObjectURL(media[id].src);
+      var cap = media[id] && media[id].caption;
+      media[id] = { src: src, name: f.name, dur: info.dur, trim: 0, caption: cap, portrait: info.h >= info.w };
+      if (info.dur < slot.duration) media[id].short = true;
+      media[id].thumb = await frameThumb(src, .3);
+      dirty = true; renderSlots();
+      var warn = [];
+      if (!media[id].portrait) warn.push('this clip is horizontal — try “Show whole video” framing');
+      if (media[id].short) warn.push('it is shorter than the scene (' + slot.duration + 's), so the last frame will hold');
+      status(warn.length ? 'Added. Note: ' + warn.join('; ') + '.' : 'Added ' + slot.label + '.');
+      schedulePreview(id);
+    } catch (e) {
+      URL.revokeObjectURL(src);
+      status('This video can’t be played in this browser. iPhone videos (HEVC) work in Safari; on other browsers set Camera → Formats → “Most Compatible”, or export as H.264 MP4.', true);
+    }
+  };
+
+  // ================= Music =================
+  function musicName(p) { return p ? p.split('/').pop().replace(/^\d{13}-/, '').replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ') : 'No music'; }
+  function musicList() {
+    var c = tpl ? tpl.config : {}, list = [];
+    if (c.music) list.push(c.music);
+    (c.music_choices || []).forEach(function (m) { if (list.indexOf(m) < 0) list.push(m); });
+    return list;
+  }
+  function renderMusic() {
+    var list = musicList();
+    $('musicStep').classList.toggle('hide', list.length < 2);
+    if (list.length < 2) return;
+    var cur = musicPick !== null ? musicPick : (tpl.config.music || list[0]);
+    $('musics').innerHTML = list.map(function (p) {
+      return '<label class="mu' + (p === cur ? ' on' : '') + '"><input type="radio" name="mu" value="' + esc(p) + '"' + (p === cur ? ' checked' : '') + '>' +
+        '<span>' + esc(musicName(p)) + '</span>' + (p === tpl.config.music ? '<small>DEFAULT</small>' : '') + '<button type="button" data-aud="' + esc(p) + '" aria-label="Listen">▶</button></label>';
+    }).join('');
+    $('musics').querySelectorAll('input[name=mu]').forEach(function (r) {
+      r.onchange = function () { musicPick = r.value; dirty = true; renderMusic(); };
+    });
+    $('musics').querySelectorAll('[data-aud]').forEach(function (b) {
+      b.onclick = function (e) {
+        e.preventDefault(); e.stopPropagation();
+        var same = audition && audition._p === b.dataset.aud && !audition.paused;
+        if (audition) { audition.pause(); audition = null; }
+        $('musics').querySelectorAll('[data-aud]').forEach(function (x) { x.textContent = '▶'; });
+        if (same) return;
+        audition = new Audio(S.publicUrl('vs-assets', b.dataset.aud)); audition._p = b.dataset.aud;
+        audition.play(); b.textContent = '■';
+        audition.onended = function () { b.textContent = '▶'; };
+      };
+    });
+  }
+
+  // ================= Voiceover =================
+  var mic = null, micRec = null, micChunks = [], recTimer = 0;
+  function setVo(blob) {
+    voBlob = blob; dirty = true;
+    $('voPlayer').classList.toggle('hide', !blob); $('voClear').classList.toggle('hide', !blob);
+    if (blob) $('voPlayer').src = URL.createObjectURL(blob);
+    updateButtons();
+  }
+  $('voFile').onchange = function () { if (this.files[0]) { setVo(this.files[0]); $('recState').textContent = this.files[0].name; } };
+  $('voClear').onclick = function () { setVo(null); $('recState').textContent = ''; };
+  $('recBtn').onclick = async function () {
+    if (micRec && micRec.state === 'recording') { micRec.stop(); return; }
+    try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+    catch (e) { $('recState').textContent = 'Microphone permission was blocked.'; return; }
+    micChunks = [];
+    var mt = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(function (m) { return MediaRecorder.isTypeSupported(m); });
+    micRec = new MediaRecorder(mic, mt ? { mimeType: mt } : undefined);
+    micRec.ondataavailable = function (e) { if (e.data.size) micChunks.push(e.data); };
+    micRec.onstop = function () {
+      mic.getTracks().forEach(function (t) { t.stop(); }); clearInterval(recTimer);
+      $('recBtn').textContent = '● Record again';
+      setVo(new Blob(micChunks, { type: (mt || 'audio/webm').split(';')[0] }));
+      var target = tpl ? tplDuration(tpl) : 0;
+      $('recState').textContent = 'Recorded. ' + (target ? 'Video is about ' + Math.round(target) + 's, so keep it under that.' : '');
+    };
+    micRec.start();
+    var t0 = Date.now();
+    $('recBtn').innerHTML = '<span class="rec-dot"></span> Stop';
+    recTimer = setInterval(function () { $('recState').textContent = 'Recording ' + fmtDur((Date.now() - t0) / 1000); }, 250);
+  };
+
+  // ================= Validation / preview =================
+  function problems() {
+    var p = [];
+    if (!tpl) p.push('Choose a template');
+    var l = listing();
+    if (!l.area) p.push('Add the area');
+    if (!l.ref) p.push('Add the reference number');
+    if (tpl) {
+      var miss = tpl.config.slots.filter(function (s) { return s.kind === 'clip' && s.required && !(media[s.id] && media[s.id].src); });
+      if (miss.length) p.push('Add clips for: ' + miss.map(function (s) { return s.label; }).join(', '));
+      var clipSlots = tpl.config.slots.filter(function (s) { return s.kind === 'clip'; });
+      if (!miss.length && clipSlots.length && !clipSlots.some(function (s) { return media[s.id] && media[s.id].src; })) p.push('Add at least one clip');
+      if (tpl.config.voiceover === 'required' && !voBlob) p.push('Record or upload the voiceover');
+    }
+    return p;
+  }
+  function updateButtons() {
+    var hasAny = tpl && Object.keys(media).some(function (k) { return media[k].src; }) || (tpl && tpl.config.slots.every(function (s) { return s.kind !== 'clip'; }));
+    $('previewBtn').disabled = busy || !hasAny;
+    $('submitBtn').disabled = busy || !tpl;
+  }
+  var loading = null;
+  async function ensureLoaded() {
+    // one load at a time; if something changed while loading, load again
+    while (loading) { try { await loading; } catch (e) {} }
+    if (!dirty) return;
+    dirty = false;
+    var m = {};
+    Object.keys(media).forEach(function (k) { m[k] = { src: media[k].src, trim: media[k].trim, caption: media[k].caption }; });
+    var opt = { template: tpl, media: m, listing: listing(), voiceover: voBlob, framing: framing() };
+    if (musicPick !== null) opt.music = musicPick || null;
+    loading = engine.load(opt);
+    try { await loading; } catch (e) { dirty = true; throw e; } finally { loading = null; }
+  }
+  var pvTimer = 0;
+  function schedulePreview(slotId) {
+    updateButtons();
+    clearTimeout(pvTimer);
+    pvTimer = setTimeout(async function () {
+      if (busy || !tpl) return;
+      var hasClip = Object.keys(media).some(function (k) { return media[k].src; });
+      if (!hasClip && tpl.config.slots.some(function (s) { return s.kind === 'clip'; })) return;
+      try {
+        await ensureLoaded();
+        $('cvEmpty').classList.add('hide');
+        var seg = engine.segments.find(function (s) { return s.id === slotId; });
+        await engine.drawAt(seg ? seg.start + Math.min(1.2, seg.dur / 2) : 1.6);
+      } catch (e) { handleLoadError(e); }
+    }, 350);
+  }
+  function handleLoadError(e) {
+    if (e && e.message === 'SUPERSEDED') return;
+    console.error(e);
+    if (String(e.message).indexOf('VIDEO_ERROR') === 0) status('One of the clips can’t be played in this browser (often iPhone HEVC). Try Safari, or re-export it as H.264 MP4.', true);
+    else status('Preview failed: ' + e.message, true);
+  }
+  document.querySelectorAll('input[name=fit]').forEach(function (r) { r.onchange = function () { dirty = true; schedulePreview(); }; });
+
+  $('previewBtn').onclick = async function () {
+    if (audition) { audition.pause(); audition = null; }
+    if (engine.isRunning()) { engine.stop(); return; }
+    engine.unlock();
+    busy = true; updateButtons(); $('previewBtn').disabled = false;
+    try {
+      status('Preparing preview…'); await ensureLoaded(); $('cvEmpty').classList.add('hide');
+      $('previewBtn').textContent = '■ Stop'; status('Previewing · ' + fmtDur(engine.duration));
+      await engine.play({ record: false, onProgress: function (p, t) { status('Previewing · ' + fmtDur(t) + ' / ' + fmtDur(engine.duration)); } });
+      status('');
+    } catch (e) { handleLoadError(e); }
+    $('previewBtn').textContent = '▶ Preview'; busy = false; updateButtons();
+  };
+
+  // ================= Render & submit =================
+  function bar(p) { $('bar').classList.remove('hide'); $('bar').firstElementChild.style.width = Math.round(p * 100) + '%'; }
+  $('submitBtn').onclick = async function () {
+    var p = problems();
+    document.querySelectorAll('.slot').forEach(function (el) { el.classList.remove('missing'); });
+    if (p.length) {
+      status(p.join(' · '), true);
+      tpl && tpl.config.slots.forEach(function (s) { if (s.kind === 'clip' && s.required && !(media[s.id] && media[s.id].src)) { var el = $('slot-' + s.id); el && el.classList.add('missing'); } });
+      var first = document.querySelector('.slot.missing'); if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    if (engine.isRunning()) engine.stop();
+    engine.unlock();
+    busy = true; updateButtons(); renderSlots();
+    var wake = null; try { wake = await navigator.wakeLock.request('screen'); } catch (e) {}
+    try {
+      status('Preparing…'); await ensureLoaded(); $('cvEmpty').classList.add('hide');
+      var res = await engine.play({ record: true, onProgress: function (q, t) { bar(q * .8); status('Rendering ' + fmtDur(t) + ' / ' + fmtDur(engine.duration) + ' — keep this screen open'); } });
+      if (!res.blob || !res.blob.size) throw new Error('Rendering produced an empty file. Try again in Safari or Chrome.');
+      if (res.blob.size > 49 * 1024 * 1024) throw new Error('The video is too large to upload (' + (res.blob.size / 1048576).toFixed(0) + ' MB). Use shorter clips.');
+      var l = listing(), id = resub ? resub.id : uuid(), stamp = Date.now();
+      var ext = res.mime.indexOf('mp4') > -1 ? 'mp4' : 'webm';
+      var base = S.userId + '/' + id + '/';
+      status('Uploading video…');
+      var vpath = await S.upload('vs-renders', base + stamp + '.' + ext, res.blob, res.mime, function (q) { bar(.8 + q * .18); status('Uploading ' + Math.round(q * 100) + '%'); });
+      var tpath = null;
+      if (res.thumb) { try { tpath = await S.upload('vs-renders', base + stamp + '.jpg', res.thumb, 'image/jpeg'); } catch (e) {} }
+      var row = {
+        agent_name: me.full_name || S.email, template_id: tpl.id, template_name: tpl.name, ref_number: l.ref,
+        listing: l, video_path: vpath, thumb_path: tpath, duration_s: Math.round(res.duration * 10) / 10, size_bytes: res.blob.size, status: 'pending'
+      };
+      if (resub) {
+        await S.rest('vs_submissions?id=eq.' + id, { method: 'PATCH', body: row, prefer: 'return=minimal' });
+        var old = [resub.video_path, resub.thumb_path].filter(Boolean);
+        if (old.length) S.remove('vs-renders', old).catch(function () {});
+      } else {
+        row.id = id;
+        await S.rest('vs_submissions', { method: 'POST', body: row, prefer: 'return=minimal' });
+      }
+      bar(1); status('Sent for approval ✓');
+      toast('Submitted. You’ll see the result under My videos.');
+      resub = null; $('resubBanner').classList.add('hide');
+      setTimeout(function () { $('bar').classList.add('hide'); tab('mine'); }, 900);
+    } catch (e) {
+      console.error(e);
+      status(e.message === 'NOT_SIGNED_IN' ? 'Your session expired. Sign in again; the video was not sent.' : (String(e.message).indexOf('VIDEO_ERROR') === 0 ? 'A clip can’t be played in this browser. Try Safari or re-export as H.264 MP4.' : e.message), true);
+    }
+    if (wake) try { wake.release(); } catch (e) {}
+    busy = false; updateButtons(); renderSlots();
+  };
+
+  // ================= My videos =================
+  var mine = [];
+  async function loadMine() {
+    try {
+      mine = await S.rest('vs_submissions?select=*&agent_id=eq.' + S.userId + '&order=created_at.desc&limit=100');
+      var ch = mine.filter(function (r) { return r.status === 'changes'; }).length;
+      $('mineCount').textContent = ch; $('mineCount').classList.toggle('hide', !ch);
+      renderMine();
+    } catch (e) { $('mineList').innerHTML = '<div class="msg err">' + esc(e.message) + '</div>'; }
+  }
+  async function thumbUrl(r) { if (!r.thumb_path) return ''; try { return await S.signedUrl('vs-renders', r.thumb_path, 3600); } catch (e) { return ''; } }
+  async function renderMine() {
+    if (!mine.length) { $('mineList').innerHTML = '<div class="empty card">No videos yet. Build your first one under <b>New video</b>.</div>'; return; }
+    $('mineList').innerHTML = mine.map(function (r) {
+      var st = STATUS[r.status] || [r.status, ''];
+      var L = r.listing || {};
+      return '<div class="row"><div class="th" data-open="' + r.id + '" id="th-' + r.id + '"></div><div>' +
+        '<h4>' + esc([L.type, L.area].filter(Boolean).join(' · ') || 'Listing') + '</h4>' +
+        '<div class="meta">' + esc(r.ref_number || '') + ' · ' + esc(r.template_name || '') + ' · ' + when(r.updated_at) + '</div>' +
+        '<div style="margin-top:6px"><span class="badge ' + st[1] + '">' + st[0] + '</span></div>' +
+        (r.review_note && r.status !== 'approved' ? '<div class="note">' + esc(r.review_note) + '</div>' : '') +
+        '</div><div class="acts">' +
+        '<button class="btn btn-outline btn-sm" data-open="' + r.id + '">Watch</button>' +
+        (r.status === 'approved' ? '<button class="btn btn-primary btn-sm" data-dl="' + r.id + '">Download</button>' : '') +
+        (r.status === 'changes' ? '<button class="btn btn-primary btn-sm" data-fix="' + r.id + '">Fix &amp; resubmit</button>' : '') +
+        '</div></div>';
+    }).join('');
+    $('mineList').querySelectorAll('[data-open]').forEach(function (b) { b.onclick = function () { openSub(b.dataset.open); }; });
+    $('mineList').querySelectorAll('[data-dl]').forEach(function (b) { b.onclick = function () { download(b.dataset.dl, b); }; });
+    $('mineList').querySelectorAll('[data-fix]').forEach(function (b) { b.onclick = function () { fix(b.dataset.fix); }; });
+    mine.forEach(async function (r) { var u = await thumbUrl(r); var el = $('th-' + r.id); if (u && el) el.style.backgroundImage = 'url("' + u + '")'; });
+  }
+  async function openSub(id) {
+    var r = mine.find(function (x) { return x.id === id; }); if (!r) return;
+    var st = STATUS[r.status] || [r.status, ''];
+    $('mBody').innerHTML = '<button class="x" id="mx">×</button><div class="label">' + esc(r.template_name) + '</div>' +
+      '<h1 style="font-size:26px">' + esc((r.listing && r.listing.area) || 'Listing') + '</h1>' +
+      '<p><span class="badge ' + st[1] + '">' + st[0] + '</span></p>' +
+      '<div class="ref"><small>REFERENCE NUMBER</small><b>' + esc(r.ref_number) + '</b></div>' +
+      (r.review_note ? '<div class="msg ' + (r.status === 'approved' ? 'ok' : 'err') + '" style="margin-top:16px"><b>Note from review:</b><br>' + esc(r.review_note) + '</div>' : '') +
+      '<p class="small muted">Submitted ' + when(r.created_at) + (r.duration_s ? ' · ' + r.duration_s + 's' : '') + '</p>';
+    $('modal').classList.remove('hide');
+    $('mx').onclick = closeModal;
+    try { $('mVideo').src = await S.signedUrl('vs-renders', r.video_path, 3600); } catch (e) { toast(e.message); }
+  }
+  function closeModal() { $('modal').classList.add('hide'); $('mVideo').pause(); $('mVideo').removeAttribute('src'); $('mVideo').load(); }
+  $('modal').onclick = function (e) { if (e.target === $('modal')) closeModal(); };
+  async function download(id, btn) {
+    var r = mine.find(function (x) { return x.id === id; }); if (!r) return;
+    btn.disabled = true; btn.textContent = 'Preparing…';
+    try {
+      var url = await S.signedUrl('vs-renders', r.video_path, 600);
+      var blob = await (await fetch(url)).blob();
+      var name = (r.ref_number || 'elevate-video') + '.' + (r.video_path.split('.').pop() || 'mp4');
+      var file = new File([blob], name, { type: blob.type });
+      if (navigator.canShare && navigator.canShare({ files: [file] }) && /iPhone|iPad|Android/i.test(navigator.userAgent)) {
+        await navigator.share({ files: [file], title: name });
+      } else {
+        var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      }
+    } catch (e) { if (e.name !== 'AbortError') toast('Download failed: ' + e.message); }
+    btn.disabled = false; btn.textContent = 'Download';
+  }
+  function fix(id) {
+    var r = mine.find(function (x) { return x.id === id; }); if (!r) return;
+    resub = r;
+    setListing(r.listing);
+    if (r.template_id && templates.some(function (t) { return t.id === r.template_id; })) pickTemplate(r.template_id);
+    if (r.listing && r.listing.music !== undefined) { musicPick = r.listing.music; renderMusic(); }
+    $('resubBanner').innerHTML = '<b>Fixing ' + esc(r.ref_number) + '.</b> Note from review: “' + esc(r.review_note || '—') + '”. Add your clips again (they stay on your phone, not on the server), make the changes, then submit. <button class="btn btn-ghost btn-sm" id="cancelFix">Cancel</button>';
+    $('resubBanner').classList.remove('hide');
+    $('cancelFix').onclick = function () { resub = null; $('resubBanner').classList.add('hide'); };
+    tab('new');
+  }
+
+  window.addEventListener('beforeunload', function (e) { if (busy) { e.preventDefault(); e.returnValue = ''; } });
+  boot();
+})();
+</script>
+</body>
+</html>

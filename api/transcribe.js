@@ -1,4 +1,6 @@
-// Video Studio subtitles — POST raw WAV audio (16 kHz mono, made in the browser)
+// Video Studio subtitles — POST the talk's sound: a 16 kHz mono WAV made in the
+// browser, or (phones that can't decode the video) a short recording, with its
+// type in X-Audio-Type (audio/mp4 or audio/webm)
 //                        → { language, words: [{ text, start, end }] }
 //
 // The agent's browser extracts the sound of their talking video, so only a few
@@ -52,10 +54,12 @@ async function agentFor(token) {
   return Array.isArray(rows) && rows[0] && rows[0].active ? user : null;
 }
 
-async function scribe(audio, model, key) {
+const TYPES = { 'audio/wav': 'wav', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3' };
+
+async function scribe(audio, type, model, key) {
   const fd = new FormData();
   fd.append('model_id', model);
-  fd.append('file', new Blob([audio], { type: 'audio/wav' }), 'talk.wav');
+  fd.append('file', new Blob([audio], { type }), 'talk.' + TYPES[type]);
   fd.append('timestamps_granularity', 'word');
   fd.append('tag_audio_events', 'false');
   fd.append('diarize', 'false');
@@ -79,16 +83,18 @@ module.exports = async (req, res) => {
   let audio;
   try { audio = await readBody(req); }
   catch (e) { return send(res, e.code === 413 ? 413 : 400, { error: e.code === 413 ? 'This video is too long for subtitles.' : 'Could not read the audio.' }); }
-  if (audio.length < 1000 || audio.length > MAX_BYTES || audio.toString('ascii', 0, 4) !== 'RIFF') {
+  const isWav = audio.toString('ascii', 0, 4) === 'RIFF';
+  const type = isWav ? 'audio/wav' : String(req.headers['x-audio-type'] || '').split(';')[0].trim().toLowerCase();
+  if (audio.length < 1000 || audio.length > MAX_BYTES || !TYPES[type]) {
     return send(res, 400, { error: audio.length > MAX_BYTES ? 'This video is too long for subtitles.' : 'Could not read the audio.' });
   }
 
   try {
-    let r = await scribe(audio, MODEL, key);
+    let r = await scribe(audio, type, MODEL, key);
     // an unknown or retired model id: try the previous model once
     if (!r.ok && r.status >= 400 && r.status < 500 && r.status !== 401 && MODEL !== 'scribe_v1') {
       const why = await r.text();
-      if (/model/i.test(why)) r = await scribe(audio, 'scribe_v1', key);
+      if (/model/i.test(why)) r = await scribe(audio, type, 'scribe_v1', key);
       else r = { ok: false, status: r.status, text: async () => why };
     }
     if (!r.ok) {

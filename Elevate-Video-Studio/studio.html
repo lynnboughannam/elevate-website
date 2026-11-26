@@ -533,7 +533,7 @@
       if (media[id].short) warn.push('it is shorter than the scene (' + slot.duration + 's), so the last frame will hold');
       if (!back) status(warn.length ? 'Added. Note: ' + warn.join('; ') + '.' : 'Added ' + slot.label + '.');
       schedulePreview(id); renderDraftBanner();
-      if (slot.kind === 'talk' && media[id].subsOn && !media[id].cues) transcribe(id);
+      if (slot.kind === 'talk') prepareTalk(id);
     } catch (e) {
       URL.revokeObjectURL(src);
       status('This video can’t be played in this browser. iPhone videos (HEVC) work in Safari; on other browsers set Camera → Formats → “Most Compatible”, or export as H.264 MP4.', true);
@@ -553,6 +553,7 @@
     '<div class="mk"><button type="button" class="btn btn-outline btn-sm" id="setIntro">Intro ends here<b id="inV"></b></button>' +
     '<button type="button" class="btn btn-outline btn-sm" id="setOutro">Outro starts here<b id="outV"></b></button></div>' +
     '<p class="small muted" style="margin:8px 0 0">Play your video and tap a button at the moment you want to cut. Before the first cut and after the second you are on camera; in between, the room clips play while your voice continues.</p></div>' +
+    '<div class="audio-box hide" id="audioBox"></div>' +
     '<div class="subs"><div class="subs-h"><b>Subtitles</b><label class="chk"><input type="checkbox" id="subsOn"> Show on video</label></div>' +
     '<div class="small muted" id="subsState"></div><div class="cues" id="cueList"></div></div>';
   var tv = talkEd.querySelector('#talkVid'), shownCues = null;
@@ -586,9 +587,23 @@
     q('#inV').textContent = fmtTime(m.intro); q('#outV').textContent = fmtTime(m.outro);
     q('#setIntro').disabled = q('#setOutro').disabled = busy;
     var on = q('#subsOn'); on.checked = m.subsOn !== false; on.disabled = busy;
+    var ab = q('#audioBox'), as = m.audioState;
+    ab.classList.toggle('hide', !(as === 'need' || as === 'working' || as === 'checking'));
+    if (as === 'checking') ab.innerHTML = '<p class="small muted" style="margin:0">Reading the sound of your video…</p>';
+    else if (as === 'working') ab.innerHTML = '<p style="margin:0"><b>Capturing your voice…</b> <span id="capProg"></span></p><p class="small muted" style="margin:4px 0 0">Keep this screen open until it finishes. It plays silently.</p>';
+    else if (as === 'need') {
+      ab.innerHTML = '<p style="margin:0 0 4px"><b>One more step on this phone.</b></p>' +
+        '<p class="small" style="margin:0 0 10px">This browser can’t read the sound of your video directly. Tap below and the studio plays it once, silently, to capture your voice for the subtitles and the final video. It takes ' + fmtDur(m.dur || 0) + '; keep this screen open.</p>' +
+        (m.audioErr ? '<p class="small" style="margin:0 0 10px;color:var(--err-fg)">' + esc(m.audioErr) + '</p>' : '') +
+        '<button type="button" class="btn btn-primary btn-sm" id="prepBtn">Prepare sound</button>';
+      q('#prepBtn').onclick = function () { captureTalk(id); };
+      q('#prepBtn').disabled = busy;
+    }
+    paintCapture();
     var st = q('#subsState');
     if (m.subsOn === false) st.textContent = 'Subtitles are off for this video.';
     else if (m.subState === 'working') st.textContent = 'Writing subtitles from your voice… this takes a few seconds.';
+    else if (as === 'need' || as === 'working' || as === 'checking') st.textContent = 'Subtitles appear once the sound is ready.';
     else if (m.subState === 'error') st.innerHTML = '<span style="color:var(--err-fg)">' + esc(m.subErr || 'Subtitles failed.') + '</span> <button type="button" class="btn btn-ghost btn-sm" id="subsRetry">Try again</button>';
     else if (m.cues && !m.cues.length) st.textContent = 'No speech was found in this video.';
     else if (m.cues) st.textContent = 'Check the words and fix any mistakes. Tap a time to hear that line. Clear a line to hide it. Add a sound to a line with ♪ and choose the word it lands on.';
@@ -700,13 +715,22 @@
     if (m.subsOn && !m.cues && m.subState !== 'working') transcribe(id);
   };
 
-  // Audio to 16 kHz mono WAV in the browser, so only a few MB go to the server,
-  // never the video itself.
-  async function toWav(src) {
-    var ab = await (await fetch(src)).arrayBuffer();
-    var AC = window.AudioContext || window.webkitAudioContext, ac = new AC(), buf;
-    try { buf = await new Promise(function (res, rej) { ac.decodeAudioData(ab, res, rej); }); }
-    finally { try { ac.close(); } catch (e) {} }
+  // ----- the talk's sound -----
+  // Fast path: decode the sound straight from the video file. Some phones
+  // (iPhone .MOV, very large files) can't, and Safari then rejects with an
+  // empty error, so every failure here just means "couldn't".
+  var READ_FAIL = 'Couldn’t read the sound of this video.';
+  async function decodeFile(src) {
+    var ac = null;
+    try {
+      var ab = await (await fetch(src)).arrayBuffer();
+      var AC = window.AudioContext || window.webkitAudioContext; ac = new AC();
+      return await new Promise(function (res, rej) { ac.decodeAudioData(ab, res, function (e) { rej(e || new Error('decode')); }); });
+    } catch (e) { console.warn('decode failed', e); return null; }
+    finally { if (ac) try { ac.close(); } catch (e) {} }
+  }
+  // 16 kHz mono WAV, so only a few MB go to the server, never the video.
+  async function makeWav(buf) {
     if (buf.duration > 260) throw new Error('This video is too long for subtitles (over 4 minutes).');
     var rate = buf.duration > 130 ? 8000 : 16000;
     var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
@@ -721,25 +745,113 @@
     for (var i = 0; i < len; i++) { var v = Math.max(-1, Math.min(1, d[i])); dv.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7FFF, true); }
     return new Blob([dv], { type: 'audio/wav' });
   }
+  // Fallback: play the video once, silently, and record its sound as a small
+  // audio file. Must start inside a tap: phones only allow sound after one, so
+  // everything up to play() runs before the first await.
+  function captureAudio(src, onProg) {
+    var AC = window.AudioContext || window.webkitAudioContext, ac = new AC();
+    var v = document.createElement('video');
+    v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.src = src;
+    v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+    document.body.appendChild(v);
+    var node = ac.createMediaElementSource(v), dest = ac.createMediaStreamDestination(); node.connect(dest);
+    var mt = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(function (t) { return window.MediaRecorder && MediaRecorder.isTypeSupported(t); });
+    var rec = new MediaRecorder(dest.stream, mt ? { mimeType: mt, audioBitsPerSecond: 128000 } : undefined);
+    var chunks = [], tRec = 0, tCall = performance.now(), offset = 0, done = false, timer = 0;
+    rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstart = function () { tRec = performance.now(); };
+    try { ac.resume(); } catch (e) {}
+    rec.start(1000);
+    var playing = v.play();
+    return new Promise(function (resolve, reject) {
+      function stop(err) {
+        if (done) return; done = true; clearTimeout(timer);
+        var finish = function () {
+          try { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); } catch (e) {}
+          try { ac.close(); } catch (e) {}
+          if (err) return reject(err);
+          var blob = new Blob(chunks, { type: (mt || 'audio/mp4').split(';')[0] });
+          if (!blob.size) return reject(new Error('Nothing was recorded.'));
+          resolve({ blob: blob, offset: Math.round(offset * 1000) / 1000 });
+        };
+        if (rec.state === 'inactive') finish(); else { rec.onstop = finish; try { rec.stop(); } catch (e) { finish(); } }
+      }
+      // how much silence the recording has before the video's first frame of sound
+      v.addEventListener('playing', function once() { v.removeEventListener('playing', once); offset = Math.max(0, (performance.now() - (tRec || tCall)) / 1000 - v.currentTime); });
+      v.ontimeupdate = function () { if (onProg) onProg(v.currentTime, v.duration || 0); };
+      v.onended = function () { stop(null); };
+      v.onerror = function () { stop(new Error(READ_FAIL)); };
+      v.onloadedmetadata = function () { clearTimeout(timer); timer = setTimeout(function () { stop(null); }, ((v.duration || 240) + 15) * 1000); };
+      timer = setTimeout(function () { stop(new Error(READ_FAIL)); }, 30000);
+      if (playing && playing.catch) playing.catch(function () { stop(new Error('The phone didn’t let the video play. Tap “Prepare sound” again.')); });
+    });
+  }
+  // After a talk is added (or a draft reopened): make sure its sound can be
+  // used, then get subtitles if they're wanted and not there yet.
+  async function prepareTalk(id) {
+    var m = media[id]; if (!m || !m.src) return;
+    var src = m.src;
+    if (m.audio) m.audioState = 'done';
+    else {
+      m.audioState = 'checking'; m.audioErr = ''; renderTalk(); updateButtons();
+      var buf = (m.size || 0) < 250e6 ? await decodeFile(src) : null;
+      if (!media[id] || media[id].src !== src) return;
+      m.audioState = buf ? 'done' : 'need'; m._buf = buf;
+    }
+    dirty = true; renderTalk(); updateButtons(); schedulePreview();
+    if (m.audioState === 'done' && m.subsOn !== false && !m.cues) transcribe(id);
+  }
+  async function captureTalk(id) {
+    var m = media[id]; if (!m || !m.src || m.audioState === 'working') return;
+    var src = m.src, cap;
+    m.audioState = 'working'; m.audioErr = ''; m.audioProg = 0;
+    try { cap = captureAudio(src, function (t, d) { m.audioProg = t; m.audioDur = d; paintCapture(); }); }
+    catch (e) { cap = Promise.reject(e); }
+    renderTalk(); updateButtons();
+    var wake = null; try { wake = await navigator.wakeLock.request('screen'); } catch (e) {}
+    try {
+      var r = await cap;
+      if (!media[id] || media[id].src !== src) return;
+      m.audio = r.blob; m.audioOffset = r.offset; m.audioState = 'done';
+    } catch (e) {
+      if (!media[id] || media[id].src !== src) return;
+      m.audioState = 'need'; m.audioErr = (e && e.message) || READ_FAIL;
+    }
+    if (wake) try { wake.release(); } catch (e) {}
+    dirty = true; renderTalk(); updateButtons(); schedulePreview();
+    if (m.audioState === 'done' && m.subsOn !== false && !m.cues) transcribe(id);
+  }
+  function paintCapture() {
+    var id = talkId(), el = q('#capProg'); if (!id || !el) return;
+    var m = media[id]; el.textContent = fmtDur(m.audioProg || 0) + ' / ' + fmtDur(m.audioDur || m.dur || 0);
+  }
   async function transcribe(id) {
     var m = media[id]; if (!m) return;
+    if (m.audioState !== 'done') return prepareTalk(id);
     var src = m.src; m.subState = 'working'; m.subErr = ''; renderTalk(); updateButtons();
     try {
-      var wav;
-      try { wav = await toWav(src); }
-      catch (e) { throw new Error(/too long/.test(e.message) ? e.message : 'Couldn’t read the sound of this video in this browser. Try Safari, or set Camera → Formats → “Most Compatible”.'); }
-      var r = await fetch('/api/transcribe', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', Authorization: 'Bearer ' + await S.token() }, body: wav });
+      var body, type, off = 0;
+      if (m.audio) { body = m.audio; type = m.audio.type || 'audio/mp4'; off = m.audioOffset || 0; }
+      else {
+        var buf = m._buf || await decodeFile(src); m._buf = null;
+        if (!buf) throw new Error(READ_FAIL + ' Try again.');
+        body = await makeWav(buf); type = 'audio/wav';
+      }
+      var r = await fetch('/api/transcribe', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Audio-Type': type, Authorization: 'Bearer ' + await S.token() }, body: body });
       var j = await r.json().catch(function () { return {}; });
       if (!r.ok) throw new Error(j.error || 'Subtitles failed (error ' + r.status + ').');
       if (!media[id] || media[id].src !== src) return; // the take was replaced meanwhile
-      m.words = j.words || [];
+      // a recorded sound starts a little before the video: move words back onto the video's clock
+      m.words = (j.words || []).map(function (w) { return { text: w.text, start: Math.max(0, Math.round((w.start - off) * 100) / 100), end: Math.max(0, Math.round((w.end - off) * 100) / 100) }; })
+        .filter(function (w) { return w.end > 0; });
       m.cues = VSEngine.buildCues(m.words, m.dur);
       m.subState = 'done';
       loadLibrarySfx();
       if (!m.markersTouched) suggestMarkers(m);
     } catch (e) {
       if (!media[id] || media[id].src !== src) return;
-      m.subState = 'error'; m.subErr = e.message === 'NOT_SIGNED_IN' ? 'Your session expired. Sign in again to get subtitles.' : e.message;
+      var msg = (e && e.message) || 'Subtitles failed.';
+      m.subState = 'error'; m.subErr = msg === 'NOT_SIGNED_IN' ? 'Your session expired. Sign in again to get subtitles.' : msg;
     }
     dirty = true; renderTalk(); updateButtons(); schedulePreview();
   }
@@ -820,6 +932,8 @@
       var ts = talkSlotOf(tpl), tm = ts && media[ts.id];
       if (ts && !tm) p.push('Add your talking video');
       if (tm && tm.dur > ts.duration + 1) p.push('Your talking video is ' + Math.round(tm.dur) + 's; this template allows up to ' + ts.duration + 's');
+      if (tm && tm.audioState === 'need') p.push('Tap “Prepare sound” on your talking video');
+      if (tm && (tm.audioState === 'working' || tm.audioState === 'checking')) p.push('Wait until your talking video’s sound is ready');
       if (tm && tm.subsOn !== false && tm.subState === 'working') p.push('Wait for the subtitles to finish');
       var miss = tpl.config.slots.filter(function (s) { return s.kind === 'clip' && s.required && !(media[s.id] && media[s.id].src); });
       if (miss.length) p.push('Add clips for: ' + miss.map(function (s) { return s.label; }).join(', '));
@@ -842,7 +956,9 @@
     if (!dirty) return;
     dirty = false;
     var m = {};
-    Object.keys(media).forEach(function (k) { m[k] = { src: media[k].src, trim: media[k].trim, caption: media[k].caption, intro: media[k].intro, outro: media[k].outro }; });
+    var tw = talkId();
+    if (tw && media[tw].audioState !== 'done') { dirty = true; throw new Error(media[tw].audioState === 'need' ? 'TALK_AUDIO_NEED' : 'TALK_AUDIO_WAIT'); }
+    Object.keys(media).forEach(function (k) { m[k] = { src: media[k].src, trim: media[k].trim, caption: media[k].caption, intro: media[k].intro, outro: media[k].outro, audio: media[k].audio, audioOffset: media[k].audioOffset }; });
     var opt = { template: tpl, media: m, listing: listing(), voiceover: voBlob, framing: framing() };
     var tk = talkId(); if (tk && media[tk].subsOn !== false && media[tk].cues) { opt.subtitles = media[tk].cues; opt.wordSfx = wordSfxPicks(media[tk].cues); }
     if (musicPick !== null) opt.music = musicPick || null;
@@ -868,6 +984,9 @@
     }, 350);
   }
   function handleLoadError(e) {
+    e = e || new Error('Something went wrong.');
+    if (e.message === 'TALK_AUDIO_WAIT') return;
+    if (e.message === 'TALK_AUDIO_NEED') { status('Tap “Prepare sound” on your talking video to continue.', true); return; }
     if (e && e.message === 'SUPERSEDED') return;
     console.error(e);
     if (e.message === 'TALK_AUDIO') status('The sound of your talking video can’t be read in this browser. Try Safari, or set Camera → Formats → “Most Compatible”.', true);
@@ -970,7 +1089,7 @@
       del: function (k) { return run('readwrite', function (st) { return st.delete(k); }); }
     };
   })();
-  var SAVED = ['name', 'size', 'dur', 'trim', 'caption', 'portrait', 'thumb', 'intro', 'outro', 'markersTouched', 'subsOn', 'words', 'cues'];
+  var SAVED = ['name', 'size', 'dur', 'trim', 'caption', 'portrait', 'thumb', 'intro', 'outro', 'markersTouched', 'subsOn', 'words', 'cues', 'audioOffset'];
   function savedFields(m) {
     var o = {}; SAVED.forEach(function (k) { if (m[k] !== undefined) o[k] = m[k]; });
     if (o.cues) o.subState = 'done';
@@ -994,7 +1113,7 @@
   async function saveDraft() {
     if (!tpl || busy) return;
     var id = draftId || uuid(), l = listing(), data = draftData(), files = {}, kept = true;
-    Object.keys(media).forEach(function (k) { if (media[k].file) files[k] = media[k].file; });
+    Object.keys(media).forEach(function (k) { if (media[k].file) files[k] = media[k].file; if (media[k].audio) files[k + '#audio'] = media[k].audio; });
     var firstThumb = Object.keys(media).map(function (k) { return media[k].thumb; }).filter(Boolean)[0] || null;
     $('draftBtn').disabled = true; $('draftBtn').textContent = 'Saving…';
     try {
@@ -1082,14 +1201,14 @@
       Object.keys(saved).forEach(function (k) {
         var sm = saved[k], f = local && local.files && local.files[k];
         if (!t.config.slots.some(function (s) { return s.id === k; })) return;
-        if (f) media[k] = Object.assign({ src: URL.createObjectURL(f), file: f }, savedFields(sm));
+        if (f) media[k] = Object.assign({ src: URL.createObjectURL(f), file: f, audio: (local.files[k + '#audio'] || undefined) }, savedFields(sm));
         else if (sm.name) pendingRestore[k] = sm;
         else if (sm.caption != null) media[k] = { caption: sm.caption };
       });
       draftId = id; dirty = true;
       renderSlots(); tab('new'); renderDraftBanner(); schedulePreview();
       savedSig = sig();
-      var tk = talkId(); if (tk && media[tk].src && media[tk].subsOn !== false && !media[tk].cues) transcribe(tk);
+      var tk = talkId(); if (tk && media[tk].src) prepareTalk(tk);
       toast(Object.keys(pendingRestore).length ? 'Draft opened. Some clips need adding again.' : 'Draft opened.');
     } catch (e) {
       toast(e.message === 'NOT_SIGNED_IN' ? 'Your session expired. Sign in again.' : e.message);

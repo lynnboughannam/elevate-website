@@ -357,8 +357,11 @@
         subs: talk && p.subtitles && p.subtitles.length && lcfg.subtitles !== false ? p.subtitles : null
       };
       if (talk) {
-        st.talk = await decode(talk.src);
+        // a sound the studio recorded from the take (phones that can't decode the
+        // video file) starts audioOffset seconds before the video's own clock
+        st.talk = await decode(talk.audio || talk.src);
         if (!st.talk) throw new Error('TALK_AUDIO');
+        st.talkOffset = talk.audio ? Math.max(0, +talk.audioOffset || 0) : 0;
         st.wordSfx = [];
         var picks = (st.subs && p.wordSfx) || [];
         for (var q = 0; q < picks.length; q++) {
@@ -768,7 +771,7 @@
         comp.threshold.value = -24; comp.knee.value = 12; comp.ratio.value = 3; comp.attack.value = .005; comp.release.value = .25;
         var tg = a.createGain(); tg.gain.value = 1.15;
         ts.connect(hp); hp.connect(comp); comp.connect(tg); tg.connect(master);
-        ts.start(t0 + state.talkInfo.start); ts.stop(t0 + total); nodes.push(ts);
+        ts.start(t0 + state.talkInfo.start, state.talkOffset || 0); ts.stop(t0 + total); nodes.push(ts);
       }
       if (state.wordSfx && state.talkInfo) {
         state.wordSfx.forEach(function (w) {

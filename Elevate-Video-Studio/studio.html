@@ -403,7 +403,12 @@
       if (!tpl && templates[0]) pickTemplate(templates[0].id);
     } catch (e) { $('tpls').innerHTML = '<div class="msg err">Could not load templates: ' + esc(e.message) + '</div>'; }
   }
-  function tplDuration(t) { return (t.config.slots || []).reduce(function (a, s) { return a + (+s.duration || 0); }, 0); }
+  function talkSlotOf(t) { return t && (t.config.slots || []).find(function (s) { return s.kind === 'talk'; }); }
+  // In a talking tour the rooms play inside the talk, so they add no time of their own.
+  function tplDuration(t) {
+    var talk = !!talkSlotOf(t);
+    return (t.config.slots || []).reduce(function (a, s) { return a + (talk && s.kind === 'clip' ? 0 : (+s.duration || 0)); }, 0);
+  }
   function renderTemplates() {
     if (!templates.length) { $('tpls').innerHTML = '<div class="muted small">No templates yet. Ask Elevate admin to publish one.</div>'; return; }
     $('tpls').innerHTML = templates.map(function (t) {
@@ -423,7 +428,7 @@
     musicPick = null; renderMusic();
     renderTemplates(); renderSlots();
     var vo = t.config.voiceover || 'off';
-    $('voStep').classList.toggle('hide', vo === 'off');
+    $('voStep').classList.toggle('hide', vo === 'off' || !!talkSlotOf(t));
     $('voReq').textContent = vo === 'required' ? 'Required' : 'Optional';
     $('voReq').className = 'badge ' + (vo === 'required' ? 'b-req' : 'b-opt');
     schedulePreview();
@@ -434,27 +439,36 @@
   function renderSlots() {
     var slots = (tpl && tpl.config.slots) || [];
     $('slots').innerHTML = slots.map(function (s, i) {
-      var m = media[s.id], isClip = s.kind === 'clip';
+      var m = media[s.id], isTalk = s.kind === 'talk', isClip = s.kind === 'clip' || isTalk, under = !!talkSlotOf(tpl) && s.kind === 'clip';
       var thumb = isClip
         ? '<div class="thumb' + (m ? ' has' : '') + '" data-pick="' + s.id + '">' + (m && m.thumb ? '<img src="' + m.thumb + '" alt="">' : '<span class="plus">+</span>') + '</div>'
         : '<div class="thumb card-slot"><img src="' + B.iconWhite + '" alt=""></div>';
       var hint = s.overlay === 'listing' ? 'listing card shows on top' : s.overlay === 'agent' ? 'film yourself saying the call to action, your voice is kept and your name shows' : 'tap + to add a clip';
-      var meta = isClip
+      var meta = isTalk
+        ? (m ? 'Your talk · ' + fmtDur(m.dur) + (m.dur > s.duration + 1 ? ' · longer than the ' + s.duration + 's this template allows' : '')
+             : 'Film yourself in one take: introduce the property, talk through it, finish with the call to action. Up to ' + s.duration + 's.')
+        : under
+        ? (m ? 'Plays under your voice · ' + m.dur.toFixed(1) + 's clip' : 'Plays under your voice; its length follows your talk')
+        : isClip
         ? (m ? (s.fit_clip ? 'Uses your whole clip, up to ' + s.duration + 's (' + Math.min(m.dur - (m.trim || 0), s.duration).toFixed(1) + 's)' : 'Uses ' + s.duration + 's of a ' + m.dur.toFixed(1) + 's clip')
              : (s.fit_clip ? 'Up to ' + s.duration + 's' : s.duration + 's') + ' · ' + hint)
         : (s.kind === 'cta' ? 'Elevate ending (template): logo, reference, WhatsApp, website' : 'Auto title card from the listing') + ' · ' + s.duration + 's';
       var cap = (s.overlay === 'caption' || s.overlay === 'agent' || s.kind !== 'clip')
-        ? '<input type="text" dir="auto" data-cap="' + s.id + '" value="' + esc(m && m.caption != null ? m.caption : VSEngine.slotCaption(s, { lang: lang() })) + '" placeholder="' + (s.kind === 'clip' ? (lang() === 'ar' ? 'كتابة على الشاشة (اختياري)' : 'Caption on screen (optional)') : (lang() === 'ar' ? 'العنوان' : 'Headline')) + '"' + (lang() === 'ar' ? ' style="font-family:Almarai,sans-serif"' : '') + '>' : '';
-      var trim = isClip && m && !s.fit_clip && m.dur > s.duration + .2
-        ? '<div class="trim"><span>Start at</span><input type="range" data-trim="' + s.id + '" min="0" max="' + (m.dur - s.duration).toFixed(2) + '" step="0.1" value="' + (m.trim || 0) + '"><span data-tv="' + s.id + '">' + (m.trim || 0).toFixed(1) + 's</span></div>' : '';
+        ? '<input type="text" dir="auto" data-cap="' + s.id + '" value="' + esc(m && m.caption != null ? m.caption : VSEngine.slotCaption(s, { lang: lang() })) + '" placeholder="' + (isTalk ? (lang() === 'ar' ? 'جملة تظهر خلال دعوتك للتواصل' : 'Line shown during your call to action') : s.kind === 'clip' ? (lang() === 'ar' ? 'كتابة على الشاشة (اختياري)' : 'Caption on screen (optional)') : (lang() === 'ar' ? 'العنوان' : 'Headline')) + '"' + (lang() === 'ar' ? ' style="font-family:Almarai,sans-serif"' : '') + '>' : '';
+      var trimMax = !m || isTalk ? 0 : under ? m.dur - 1 : (!s.fit_clip ? m.dur - s.duration : 0);
+      var trim = trimMax > .2
+        ? '<div class="trim"><span>Start at</span><input type="range" data-trim="' + s.id + '" min="0" max="' + trimMax.toFixed(2) + '" step="0.1" value="' + (m.trim || 0) + '"><span data-tv="' + s.id + '">' + (m.trim || 0).toFixed(1) + 's</span></div>' : '';
       var acts = isClip && m ? '<div class="acts"><button class="btn btn-ghost btn-sm" data-pick="' + s.id + '">Replace</button><button class="btn btn-ghost btn-sm" data-rm="' + s.id + '">Remove</button></div>' : '';
       return '<div class="slot" id="slot-' + s.id + '">' + thumb + '<div><div class="slot-h"><span class="idx">' + String(i + 1).padStart(2, '0') + '</span><b>' + esc(s.label) + '</b>' +
         (isClip ? (s.required ? '<span class="badge b-req">Required</span>' : '<span class="badge b-opt">Optional</span>') : '') +
-        '</div><div class="slot-meta">' + meta + '</div>' + cap + trim + acts + '</div></div>';
+        '</div><div class="slot-meta">' + meta + '</div>' + cap + trim + acts + '</div>' + (isTalk && m ? '<div data-talk></div>' : '') + '</div>';
     }).join('') || '<div class="muted small">This template has no scenes.</div>';
 
     $('slots').querySelectorAll('[data-pick]').forEach(function (el) { el.onclick = function () { if (busy) return; pickingSlot = el.dataset.pick; $('clipPicker').value = ''; $('clipPicker').click(); }; });
     $('slots').querySelectorAll('[data-rm]').forEach(function (el) { el.onclick = function () { if (busy) return; var m = media[el.dataset.rm]; if (m) URL.revokeObjectURL(m.src); delete media[el.dataset.rm]; dirty = true; renderSlots(); schedulePreview(); }; });
+    var holder = $('slots').querySelector('[data-talk]');
+    if (holder) { holder.replaceWith(talkEd); renderTalk(); }
+    else if (talkEd.parentNode) { tv.pause(); talkEd.remove(); }
     $('slots').querySelectorAll('[data-cap]').forEach(function (el) {
       el.oninput = function () { var id = el.dataset.cap; media[id] = media[id] || { caption: '' }; media[id].caption = el.value; dirty = true; schedulePreview(); };
     });
@@ -500,7 +514,8 @@
       if (media[id] && media[id].src) URL.revokeObjectURL(media[id].src);
       var cap = media[id] && media[id].caption;
       media[id] = { src: src, name: f.name, dur: info.dur, trim: 0, caption: cap, portrait: info.h >= info.w };
-      if (info.dur < slot.duration) media[id].short = true;
+      if (slot.kind === 'talk') { defaultMarkers(media[id]); media[id].subsOn = tpl.config.subtitles !== false; }
+      else if (info.dur < slot.duration) media[id].short = true;
       media[id].thumb = await frameThumb(src, .3);
       dirty = true; renderSlots();
       var warn = [];
@@ -508,11 +523,156 @@
       if (media[id].short) warn.push('it is shorter than the scene (' + slot.duration + 's), so the last frame will hold');
       status(warn.length ? 'Added. Note: ' + warn.join('; ') + '.' : 'Added ' + slot.label + '.');
       schedulePreview(id);
+      if (slot.kind === 'talk' && media[id].subsOn) transcribe(id);
     } catch (e) {
       URL.revokeObjectURL(src);
       status('This video can’t be played in this browser. iPhone videos (HEVC) work in Safari; on other browsers set Camera → Formats → “Most Compatible”, or export as H.264 MP4.', true);
     }
   };
+
+  // ================= Talking tour =================
+  // One persistent editor, moved into the talk slot's card on every renderSlots,
+  // so the agent's player keeps its position while other things re-render.
+  var talkEd = document.createElement('div');
+  talkEd.className = 'talk-ed';
+  talkEd.innerHTML =
+    '<video id="talkVid" playsinline controls preload="metadata"></video>' +
+    '<div><p class="lbl">Where you appear on camera</p>' +
+    '<div class="tl" id="talkTl" role="slider" aria-label="Talk timeline, arrow keys move half a second" tabindex="0"><span class="z-cam" id="zIn"></span><span class="z-mid" id="zMid"></span><span class="z-cam" id="zOut"></span><i class="ph" id="talkPh"></i></div>' +
+    '<div class="tl-key"><span><i class="k-cam"></i>On camera</span><span><i class="k-mid"></i>Your voice over the rooms</span></div>' +
+    '<div class="mk"><button type="button" class="btn btn-outline btn-sm" id="setIntro">Intro ends here<b id="inV"></b></button>' +
+    '<button type="button" class="btn btn-outline btn-sm" id="setOutro">Outro starts here<b id="outV"></b></button></div>' +
+    '<p class="small muted" style="margin:8px 0 0">Play your video and tap a button at the moment you want to cut. Before the first cut and after the second you are on camera; in between, the room clips play while your voice continues.</p></div>' +
+    '<div class="subs"><div class="subs-h"><b>Subtitles</b><label class="chk"><input type="checkbox" id="subsOn"> Show on video</label></div>' +
+    '<div class="small muted" id="subsState"></div><div class="cues" id="cueList"></div></div>';
+  var tv = talkEd.querySelector('#talkVid'), shownCues = null;
+  function q(sel) { return talkEd.querySelector(sel); }
+  function talkId() { var s = talkSlotOf(tpl); return s && media[s.id] ? s.id : null; }
+  function defaultMarkers(m) {
+    var d = m.dur;
+    m.intro = d < 14 ? Math.round(d * .25 * 10) / 10 : 5;
+    m.outro = d < 14 ? Math.round(d * .75 * 10) / 10 : Math.round((d - 6) * 10) / 10;
+    m.markersTouched = false;
+  }
+  // From the transcript: intro ends after the first full sentence (2.5-12s in),
+  // outro starts with the last sentence (3-15s before the end).
+  function suggestMarkers(m) {
+    var w = m.words || [], ends = w.filter(function (x) { return /[.!?؟]$/.test(String(x.text).trim()); });
+    var a = ends.find(function (x) { return x.end >= 2.5 && x.end <= 12; });
+    // the last sentence starts with the word after the previous sentence's end
+    var nexts = ends.map(function (e) { return w.find(function (x) { return x.start > e.end; }); })
+      .filter(function (x) { return x && x.start >= m.dur - 15 && x.start <= m.dur - 3; });
+    var nx = nexts.length ? nexts[nexts.length - 1] : null;
+    var intro = a ? Math.min(a.end + .15, m.dur) : m.intro, outro = nx ? Math.max(0, nx.start - .15) : m.outro;
+    if (outro - intro >= 2) { m.intro = Math.round(intro * 10) / 10; m.outro = Math.round(outro * 10) / 10; }
+  }
+  function fmtTime(s) { s = Math.max(0, s || 0); return Math.floor(s / 60) + ':' + (s % 60).toFixed(1).padStart(4, '0'); }
+  function renderTalk() {
+    var id = talkId(); if (!id) return;
+    var m = media[id];
+    if (tv.dataset.src !== m.src) { tv.dataset.src = m.src; tv.src = m.src; }
+    var d = m.dur || 1, a = m.intro / d * 100, b = m.outro / d * 100;
+    q('#zIn').style.width = a + '%'; q('#zMid').style.width = (b - a) + '%'; q('#zOut').style.width = (100 - b) + '%';
+    q('#inV').textContent = fmtTime(m.intro); q('#outV').textContent = fmtTime(m.outro);
+    q('#setIntro').disabled = q('#setOutro').disabled = busy;
+    var on = q('#subsOn'); on.checked = m.subsOn !== false; on.disabled = busy;
+    var st = q('#subsState');
+    if (m.subsOn === false) st.textContent = 'Subtitles are off for this video.';
+    else if (m.subState === 'working') st.textContent = 'Writing subtitles from your voice… this takes a few seconds.';
+    else if (m.subState === 'error') st.innerHTML = '<span style="color:var(--err-fg)">' + esc(m.subErr || 'Subtitles failed.') + '</span> <button type="button" class="btn btn-ghost btn-sm" id="subsRetry">Try again</button>';
+    else if (m.cues && !m.cues.length) st.textContent = 'No speech was found in this video.';
+    else if (m.cues) st.textContent = 'Check the words and fix any mistakes. Tap a time to hear that line. Clear a line to hide it.';
+    else st.textContent = '';
+    var r = st.querySelector('#subsRetry'); if (r) r.onclick = function () { transcribe(id); };
+    var list = q('#cueList'), want = m.subsOn !== false && m.cues ? m.cues : null;
+    if (want !== shownCues) {
+      shownCues = want;
+      list.innerHTML = (want || []).map(function (c, i) {
+        var ar = /[؀-ۿ]/.test(c.text);
+        return '<div class="cue"><button type="button" data-at="' + c.start + '">' + fmtTime(c.start) + '</button>' +
+          '<input type="text" dir="auto"' + (ar ? ' class="ar"' : '') + ' data-cue="' + i + '" value="' + esc(c.text) + '" aria-label="Subtitle at ' + fmtTime(c.start) + '"></div>';
+      }).join('');
+      list.querySelectorAll('[data-at]').forEach(function (bt) { bt.onclick = function () { tv.currentTime = +bt.dataset.at; var pp = tv.play(); if (pp && pp.catch) pp.catch(function () {}); }; });
+      list.querySelectorAll('[data-cue]').forEach(function (inp) {
+        inp.oninput = function () {
+          var mm = media[talkId()]; if (!mm || !mm.cues) return;
+          mm.cues[+inp.dataset.cue].text = inp.value; inp.classList.toggle('ar', /[؀-ۿ]/.test(inp.value));
+          dirty = true; schedulePreview();
+        };
+      });
+    }
+    paintPlayhead();
+  }
+  function paintPlayhead() { var id = talkId(); if (!id) return; q('#talkPh').style.left = (tv.currentTime / (media[id].dur || 1) * 100) + '%'; }
+  tv.addEventListener('timeupdate', paintPlayhead);
+  tv.addEventListener('seeked', paintPlayhead);
+  function setMarker(which) {
+    var id = talkId(); if (!id || busy) return;
+    var m = media[id], t = Math.round(tv.currentTime * 10) / 10;
+    if (which === 'intro') { if (t >= m.outro - 1) { status('The intro has to end at least 1 second before the outro starts.', true); return; } m.intro = Math.max(.5, t); }
+    else { if (t <= m.intro + 1) { status('The outro has to start at least 1 second after the intro ends.', true); return; } m.outro = Math.min(t, m.dur - .5); }
+    m.markersTouched = true; status(''); dirty = true; renderTalk(); schedulePreview(id);
+  }
+  q('#setIntro').onclick = function () { setMarker('intro'); };
+  q('#setOutro').onclick = function () { setMarker('outro'); };
+  function seekBar(e) {
+    var id = talkId(); if (!id) return;
+    var r = q('#talkTl').getBoundingClientRect();
+    tv.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * media[id].dur;
+  }
+  q('#talkTl').addEventListener('pointerdown', function (e) { seekBar(e); this.setPointerCapture(e.pointerId); this.onpointermove = seekBar; });
+  q('#talkTl').addEventListener('pointerup', function () { this.onpointermove = null; });
+  q('#talkTl').addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); tv.currentTime = Math.max(0, tv.currentTime + (e.key === 'ArrowRight' ? .5 : -.5)); }
+  });
+  q('#subsOn').onchange = function () {
+    var id = talkId(); if (!id) return;
+    var m = media[id]; m.subsOn = this.checked; dirty = true; renderTalk(); updateButtons(); schedulePreview();
+    if (m.subsOn && !m.cues && m.subState !== 'working') transcribe(id);
+  };
+
+  // Audio to 16 kHz mono WAV in the browser, so only a few MB go to the server,
+  // never the video itself.
+  async function toWav(src) {
+    var ab = await (await fetch(src)).arrayBuffer();
+    var AC = window.AudioContext || window.webkitAudioContext, ac = new AC(), buf;
+    try { buf = await new Promise(function (res, rej) { ac.decodeAudioData(ab, res, rej); }); }
+    finally { try { ac.close(); } catch (e) {} }
+    if (buf.duration > 260) throw new Error('This video is too long for subtitles (over 4 minutes).');
+    var rate = buf.duration > 130 ? 8000 : 16000;
+    var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    var off = new OAC(1, Math.ceil(buf.duration * rate), rate);
+    var n = off.createBufferSource(); n.buffer = buf; n.connect(off.destination); n.start(0);
+    var out = await new Promise(function (res) { off.oncomplete = function (e) { res(e.renderedBuffer); }; var pr = off.startRendering(); if (pr && pr.then) pr.then(res); });
+    var d = out.getChannelData(0), len = d.length, dv = new DataView(new ArrayBuffer(44 + len * 2));
+    function str(o, t) { for (var i = 0; i < t.length; i++) dv.setUint8(o + i, t.charCodeAt(i)); }
+    str(0, 'RIFF'); dv.setUint32(4, 36 + len * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+    dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, rate, true);
+    dv.setUint32(28, rate * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); str(36, 'data'); dv.setUint32(40, len * 2, true);
+    for (var i = 0; i < len; i++) { var v = Math.max(-1, Math.min(1, d[i])); dv.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7FFF, true); }
+    return new Blob([dv], { type: 'audio/wav' });
+  }
+  async function transcribe(id) {
+    var m = media[id]; if (!m) return;
+    var src = m.src; m.subState = 'working'; m.subErr = ''; renderTalk(); updateButtons();
+    try {
+      var wav;
+      try { wav = await toWav(src); }
+      catch (e) { throw new Error(/too long/.test(e.message) ? e.message : 'Couldn’t read the sound of this video in this browser. Try Safari, or set Camera → Formats → “Most Compatible”.'); }
+      var r = await fetch('/api/transcribe', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', Authorization: 'Bearer ' + await S.token() }, body: wav });
+      var j = await r.json().catch(function () { return {}; });
+      if (!r.ok) throw new Error(j.error || 'Subtitles failed (error ' + r.status + ').');
+      if (!media[id] || media[id].src !== src) return; // the take was replaced meanwhile
+      m.words = j.words || [];
+      m.cues = VSEngine.buildCues(m.words, m.dur);
+      m.subState = 'done';
+      if (!m.markersTouched) suggestMarkers(m);
+    } catch (e) {
+      if (!media[id] || media[id].src !== src) return;
+      m.subState = 'error'; m.subErr = e.message === 'NOT_SIGNED_IN' ? 'Your session expired. Sign in again to get subtitles.' : e.message;
+    }
+    dirty = true; renderTalk(); updateButtons(); schedulePreview();
+  }
 
   // ================= Music =================
   function musicName(p) { return p ? p.split('/').pop().replace(/^\d{13}-/, '').replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ') : 'No music'; }
@@ -587,11 +747,15 @@
     if (!l.area) p.push('Add the area');
     if (!l.ref) p.push('Add the reference number');
     if (tpl) {
+      var ts = talkSlotOf(tpl), tm = ts && media[ts.id];
+      if (ts && !tm) p.push('Add your talking video');
+      if (tm && tm.dur > ts.duration + 1) p.push('Your talking video is ' + Math.round(tm.dur) + 's; this template allows up to ' + ts.duration + 's');
+      if (tm && tm.subsOn !== false && tm.subState === 'working') p.push('Wait for the subtitles to finish');
       var miss = tpl.config.slots.filter(function (s) { return s.kind === 'clip' && s.required && !(media[s.id] && media[s.id].src); });
       if (miss.length) p.push('Add clips for: ' + miss.map(function (s) { return s.label; }).join(', '));
       var clipSlots = tpl.config.slots.filter(function (s) { return s.kind === 'clip'; });
       if (!miss.length && clipSlots.length && !clipSlots.some(function (s) { return media[s.id] && media[s.id].src; })) p.push('Add at least one clip');
-      if (tpl.config.voiceover === 'required' && !voBlob) p.push('Record or upload the voiceover');
+      if (!ts && tpl.config.voiceover === 'required' && !voBlob) p.push('Record or upload the voiceover');
     }
     return p;
   }
@@ -607,12 +771,15 @@
     if (!dirty) return;
     dirty = false;
     var m = {};
-    Object.keys(media).forEach(function (k) { m[k] = { src: media[k].src, trim: media[k].trim, caption: media[k].caption }; });
+    Object.keys(media).forEach(function (k) { m[k] = { src: media[k].src, trim: media[k].trim, caption: media[k].caption, intro: media[k].intro, outro: media[k].outro }; });
     var opt = { template: tpl, media: m, listing: listing(), voiceover: voBlob, framing: framing() };
+    var tk = talkId(); if (tk && media[tk].subsOn !== false && media[tk].cues) opt.subtitles = media[tk].cues;
     if (musicPick !== null) opt.music = musicPick || null;
     loading = engine.load(opt);
-    try { await loading; } catch (e) { dirty = true; throw e; } finally { loading = null; }
+    try { lastLoad = await loading; } catch (e) { dirty = true; throw e; } finally { loading = null; }
+    if (lastLoad && lastLoad.shortfall > .5) status('Your room clips are ' + Math.round(lastLoad.shortfall) + 's too short to cover the middle of your talk, so the last frame holds. Add more room clips, or move “Outro starts here” earlier.', true);
   }
+  var lastLoad = null;
   var pvTimer = 0;
   function schedulePreview(slotId) {
     updateButtons();
@@ -632,7 +799,8 @@
   function handleLoadError(e) {
     if (e && e.message === 'SUPERSEDED') return;
     console.error(e);
-    if (String(e.message).indexOf('VIDEO_ERROR') === 0) status('One of the clips can’t be played in this browser (often iPhone HEVC). Try Safari, or re-export it as H.264 MP4.', true);
+    if (e.message === 'TALK_AUDIO') status('The sound of your talking video can’t be read in this browser. Try Safari, or set Camera → Formats → “Most Compatible”.', true);
+    else if (String(e.message).indexOf('VIDEO_ERROR') === 0) status('One of the clips can’t be played in this browser (often iPhone HEVC). Try Safari, or re-export it as H.264 MP4.', true);
     else status('Preview failed: ' + e.message, true);
   }
   document.querySelectorAll('input[name=fit]').forEach(function (r) { r.onchange = function () { dirty = true; schedulePreview(); }; });
@@ -658,7 +826,7 @@
     document.querySelectorAll('.slot').forEach(function (el) { el.classList.remove('missing'); });
     if (p.length) {
       status(p.join(' · '), true);
-      tpl && tpl.config.slots.forEach(function (s) { if (s.kind === 'clip' && s.required && !(media[s.id] && media[s.id].src)) { var el = $('slot-' + s.id); el && el.classList.add('missing'); } });
+      tpl && tpl.config.slots.forEach(function (s) { if ((s.kind === 'talk' || (s.kind === 'clip' && s.required)) && !(media[s.id] && media[s.id].src)) { var el = $('slot-' + s.id); el && el.classList.add('missing'); } });
       var first = document.querySelector('.slot.missing'); if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
@@ -668,7 +836,7 @@
     var wake = null; try { wake = await navigator.wakeLock.request('screen'); } catch (e) {}
     try {
       status('Preparing…'); await ensureLoaded(); $('cvEmpty').classList.add('hide');
-      var res = await engine.play({ record: true, onProgress: function (q, t) { bar(q * .8); status('Rendering ' + fmtDur(t) + ' / ' + fmtDur(engine.duration) + ' — keep this screen open'); } });
+      var res = await engine.play({ record: true, bitrate: engine.duration > 40 ? 4000000 : 6000000, onProgress: function (q, t) { bar(q * .8); status('Rendering ' + fmtDur(t) + ' / ' + fmtDur(engine.duration) + ' — keep this screen open'); } });
       if (!res.blob || !res.blob.size) throw new Error('Rendering produced an empty file. Try again in Safari or Chrome.');
       if (res.blob.size > 49 * 1024 * 1024) throw new Error('The video is too large to upload (' + (res.blob.size / 1048576).toFixed(0) + ' MB). Use shorter clips.');
       var l = listing(), id = resub ? resub.id : uuid(), stamp = Date.now();
@@ -696,7 +864,7 @@
       setTimeout(function () { $('bar').classList.add('hide'); tab('mine'); }, 900);
     } catch (e) {
       console.error(e);
-      status(e.message === 'NOT_SIGNED_IN' ? 'Your session expired. Sign in again; the video was not sent.' : (String(e.message).indexOf('VIDEO_ERROR') === 0 ? 'A clip can’t be played in this browser. Try Safari or re-export as H.264 MP4.' : e.message), true);
+      status(e.message === 'NOT_SIGNED_IN' ? 'Your session expired. Sign in again; the video was not sent.' : e.message === 'TALK_AUDIO' ? 'The sound of your talking video can’t be read in this browser. Try Safari.' : (String(e.message).indexOf('VIDEO_ERROR') === 0 ? 'A clip can’t be played in this browser. Try Safari or re-export as H.264 MP4.' : e.message), true);
     }
     if (wake) try { wake.release(); } catch (e) {}
     busy = false; updateButtons(); renderSlots();

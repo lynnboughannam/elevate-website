@@ -154,6 +154,31 @@
     return buf;
   }
 
+  // ---------- subtitles ----------
+  // Group transcribed words into short on-screen lines: break at sentence or
+  // clause punctuation, at a pause, or when the line gets long or slow.
+  function buildCues(words, maxEnd) {
+    var cues = [], cur = null, PUNCT = /[.!?؟،,;:…]$/;
+    (words || []).forEach(function (w) {
+      var txt = String(w.text || '').trim(); if (!txt) return;
+      var gap = cur ? w.start - cur.end : 0;
+      // a sentence's last word may stretch the line rather than sit alone on the next
+      var ends = PUNCT.test(txt), limit = (AR_RE.test(txt) ? 28 : 32) + (ends ? 12 : 0);
+      if (cur && (gap > .6 || cur.text.length + 1 + txt.length > limit || w.end - cur.start > (ends ? 4.2 : 3.2))) { cues.push(cur); cur = null; }
+      if (!cur) cur = { start: w.start, end: w.end, text: txt };
+      else { cur.text += ' ' + txt; cur.end = w.end; }
+      if (PUNCT.test(txt)) { cues.push(cur); cur = null; }
+    });
+    if (cur) cues.push(cur);
+    // linger a little after the last word, without overlapping the next line
+    cues.forEach(function (c, i) {
+      var next = cues[i + 1] ? cues[i + 1].start : (maxEnd || c.end + .4);
+      c.end = Math.min(next, c.end + .35);
+      c.start = Math.round(c.start * 100) / 100; c.end = Math.round(c.end * 100) / 100;
+    });
+    return cues;
+  }
+
   // ---------- engine ----------
   function create(canvas, opts) {
     opts = opts || {};
@@ -228,24 +253,26 @@
         document.fonts.load('600 40px "Nunito Sans"'), document.fonts.load('800 40px "Almarai"')]); } catch (e) {}
 
       var gen = ++loadGen, ns = []; var t = 0;
-      var slots = lcfg.slots || [];
-      try {
-      for (var i = 0; i < slots.length; i++) {
-        var s = slots[i], m = (p.media || {})[s.id] || {};
-        if (s.kind === 'clip' && !m.src) continue; // optional slot left empty
-        if (gen !== loadGen) break;
+      var slots = lcfg.slots || [], media = p.media || {}, L = p.listing || {};
+      // Talking tour: the agent's one talking take is shown on camera at the start
+      // (intro) and end (outro); its sound runs unbroken underneath, and the room
+      // clips fill the middle. Until the take is added, rooms play as normal scenes.
+      var talkSlot = slots.find(function (s) { return s.kind === 'talk'; });
+      var talk = talkSlot && media[talkSlot.id] && media[talkSlot.id].src ? media[talkSlot.id] : null;
+      var talkInfo = null, shortfall = 0;
+
+      function baseSeg(s, m, extra) {
+        m = m || {};
         var seg = {
-          slot: s, kind: s.kind, start: t, dur: +s.duration || 3,
-          caption: m.caption != null ? m.caption : slotCaption(s, p.listing || {}),
+          slot: s, kind: s.kind === 'talk' ? 'clip' : s.kind, start: t, dur: +s.duration || 3,
+          caption: m.caption != null ? m.caption : slotCaption(s, L),
           trim: +m.trim || 0, transition: s.transition || 'fade', sfx: s.sfx || 'none', motion: s.motion || 'push',
-          tdur: (ns.length === 0 || s.transition === 'cut') ? 0 : TDUR, video: null, tvideo: null
+          tdur: (ns.length === 0 || s.transition === 'cut') ? 0 : TDUR, video: null, tvideo: null, rate: 1, overlay: null
         };
         seg.keepSound = s.sound != null ? !!s.sound : keepSound;
-        if (s.kind === 'clip') {
-          seg.video = await loadVideo(m.src, !seg.keepSound);
-          // "use full clip length": e.g. the agent talking to camera, capped at the slot's seconds
-          if (s.fit_clip && seg.video.duration) seg.dur = clamp(seg.video.duration - seg.trim, 1, +s.duration || 12);
-        }
+        return Object.assign(seg, extra || {});
+      }
+      async function addSeg(seg) {
         ns.push(seg);
         if (seg.transition.indexOf('asset:') === 0 && ns.length > 1) {
           try {
@@ -255,6 +282,48 @@
         }
         t += seg.dur;
       }
+
+      try {
+      for (var i = 0; i < slots.length; i++) {
+        var s = slots[i], m = media[s.id] || {};
+        if (gen !== loadGen) break;
+        if (s.kind === 'talk') {
+          if (!talk) continue;
+          var v1 = await loadVideo(talk.src, true), tlen = v1.duration || 0;
+          var broll = [];
+          for (var b = 0; b < slots.length; b++) {
+            var bs = slots[b], bm = media[bs.id];
+            if (bs.kind !== 'clip' || !bm || !bm.src) continue;
+            var bv = await loadVideo(bm.src, true);
+            broll.push({ slot: bs, m: bm, v: bv, w: +bs.duration || 3, cap: Math.max(.5, (bv.duration || 0) - (+bm.trim || 0) - TDUR) });
+          }
+          var intro = broll.length ? clamp(+talk.intro || 0, .5, tlen) : tlen;
+          var outro = broll.length ? clamp(+talk.outro || tlen, intro, tlen) : tlen;
+          if (outro - intro < .5) { intro = tlen; outro = tlen; broll.forEach(function (x) { disposeVideos([{ video: x.v }]); }); broll = []; }
+          talkInfo = { start: t, dur: tlen };
+          await addSeg(baseSeg(s, { caption: broll.length ? '' : talk.caption }, { video: v1, dur: intro, keepSound: false, motion: 'none', overlay: 'agent' }));
+          shortfall = distribute(broll, outro - intro);
+          for (var j = 0; j < broll.length; j++) {
+            var x = broll[j];
+            await addSeg(baseSeg(x.slot, x.m, { video: x.v, dur: x.d, rate: x.rate || 1, keepSound: false }));
+          }
+          if (broll.length && tlen - outro > .3) {
+            var v2 = await loadVideo(talk.src, true);
+            await addSeg(baseSeg(s, { caption: talk.caption }, { video: v2, trim: outro, dur: tlen - outro, keepSound: false, motion: 'none', overlay: 'agent', transition: 'fade', sfx: 'none' }));
+          }
+          continue;
+        }
+        if (s.kind === 'clip') {
+          if (talk || !m.src) continue; // under the talk, or an optional slot left empty
+          var seg = baseSeg(s, m);
+          seg.video = await loadVideo(m.src, !seg.keepSound);
+          // "use full clip length": e.g. the agent talking to camera, capped at the slot's seconds
+          if (s.fit_clip && seg.video.duration) seg.dur = clamp(seg.video.duration - seg.trim, 1, +s.duration || 12);
+          await addSeg(seg);
+          continue;
+        }
+        await addSeg(baseSeg(s, m));
+      }
       for (var k = 0; k < ns.length && gen === loadGen; k++) {
         ns[k].tailT = ns[k + 1] ? ns[k + 1].tdur : 0;
         if (ns[k].video) await seek(ns[k].video, ns[k].trim);
@@ -262,14 +331,41 @@
       }
       var st = {
         music: (p.music !== undefined ? p.music : lcfg.music) ? await decode(assetUrl(p.music !== undefined ? p.music : lcfg.music)) : null,
-        vo: p.voiceover ? await decode(p.voiceover) : null,
+        vo: !talk && p.voiceover ? await decode(p.voiceover) : null,
+        talk: null, talkInfo: talkInfo,
+        subs: talk && p.subtitles && p.subtitles.length && lcfg.subtitles !== false ? p.subtitles : null
       };
+      if (talk) {
+        st.talk = await decode(talk.src);
+        if (!st.talk) throw new Error('TALK_AUDIO');
+      }
       if (gen !== loadGen) throw new Error('SUPERSEDED');
       } catch (err) { disposeVideos(ns); throw err; }
       var old = segs; segs = ns; total = t; state = st;
-      cfg = lcfg; listing = p.listing || {}; framing = p.framing || 'fill';
+      cfg = lcfg; listing = L; framing = p.framing || 'fill';
       if (old !== ns) disposeVideos(old);
-      return { duration: total, segments: segs.length };
+      return { duration: total, segments: segs.length, shortfall: shortfall, talk: talkInfo };
+    }
+
+    // Share the middle of the talk across the room clips by their template seconds.
+    // A clip shorter than its share gives the rest to the others; if all the footage
+    // together is still too short, every clip slows down (to half speed at most).
+    // Returns the seconds still uncovered after that.
+    function distribute(items, M) {
+      if (!items.length) return 0;
+      var free = items.slice(), left = M;
+      items.forEach(function (i) { i.d = 0; i.rate = 1; });
+      while (free.length) {
+        var wsum = free.reduce(function (a, i) { return a + i.w; }, 0);
+        var over = free.filter(function (i) { return left * i.w / wsum > i.cap; });
+        if (!over.length) { free.forEach(function (i) { i.d = left * i.w / wsum; }); break; }
+        over.forEach(function (i) { i.d = i.cap; left -= i.cap; free.splice(free.indexOf(i), 1); });
+      }
+      var sum = items.reduce(function (a, i) { return a + i.d; }, 0);
+      if (M - sum < .05) return 0;
+      var f = M / sum;
+      items.forEach(function (i) { i.d *= f; i.rate = Math.max(.5, 1 / f); });
+      return Math.max(0, M - sum * 2);
     }
 
     function disposeVideos(list) {
@@ -484,9 +580,10 @@
         var scale = seg.motion === 'push' ? 1 + .07 * clamp(lt / (seg.dur + seg.tailT), 0, 1) : 1;
         drawVideo(g, seg.video, scale);
         bug(g, 1);
-        if (seg.slot.overlay === 'listing') listingOverlay(g, lt, seg.dur);
-        else if (seg.slot.overlay === 'caption') captionOverlay(g, seg.caption, lt, seg.dur);
-        else if (seg.slot.overlay === 'agent') agentOverlay(g, seg, lt);
+        var ov = seg.overlay || seg.slot.overlay;
+        if (ov === 'listing') listingOverlay(g, lt, seg.dur);
+        else if (ov === 'caption') captionOverlay(g, seg.caption, lt, seg.dur);
+        else if (ov === 'agent') agentOverlay(g, seg, lt);
       } else if (seg.kind === 'title') titleCard(g, seg, lt);
       else ctaCard(g, seg, lt);
     }
@@ -496,6 +593,41 @@
       return 0;
     }
     function compose(t) {
+      composeScenes(t);
+      if (segs.length) drawSubs(out, clamp(t, 0, total - 1e-3));
+    }
+    // Subtitles of the talking take. They sit above whatever the current scene
+    // shows at the bottom (listing card, agent name, room caption), never under it.
+    function drawSubs(g, t) {
+      var ti = state && state.talkInfo, cues = state && state.subs;
+      if (!ti || !cues) return;
+      var tt = t - ti.start; if (tt < 0 || tt > ti.dur) return;
+      var cue = null;
+      for (var i = 0; i < cues.length; i++) if (tt >= cues[i].start && tt < cues[i].end) { cue = cues[i]; break; }
+      var str = cue && String(cue.text || '').trim(); if (!str) return;
+      var a = clamp(Math.min((tt - cue.start) / .12, (cue.end - tt) / .12), 0, 1);
+      var seg = segs[segAt(t)], ov = seg.overlay || seg.slot.overlay;
+      var hasCap = !!String(seg.caption || '').trim();
+      var bottom = seg.kind !== 'clip' ? 1500 : ov === 'listing' ? 950 : ov === 'agent' ? (hasCap ? 900 : 1340) : (ov === 'caption' && hasCap) ? 1180 : 1380;
+      var ar = AR_RE.test(str), size = 60, lines;
+      for (;;) {
+        g.font = '800 ' + size + 'px ' + (ar ? F_AR : F_BODY);
+        lines = wrap(g, str, W - 2 * SAFE_X - 20);
+        if (lines.length <= 2 || size <= 44) break;
+        size -= 4;
+      }
+      lines = lines.slice(0, 3);
+      var lh = Math.round(size * 1.28), y0 = bottom - (lines.length - 1) * lh;
+      g.save();
+      g.globalAlpha = a; g.direction = ar ? 'rtl' : 'ltr'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+      g.lineJoin = 'round'; g.lineWidth = Math.round(size * .22); g.strokeStyle = 'rgba(46,31,14,.92)';
+      g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 14;
+      lines.forEach(function (l, k) { g.strokeText(l, W / 2, y0 + k * lh); });
+      g.shadowBlur = 0; g.fillStyle = C.off;
+      lines.forEach(function (l, k) { g.fillText(l, W / 2, y0 + k * lh); });
+      g.restore();
+    }
+    function composeScenes(t) {
       if (!segs.length) { out.fillStyle = C.linen; out.fillRect(0, 0, W, H); return; }
       t = clamp(t, 0, total - 1e-3);
       var i = segAt(t), cur = segs[i], lt = t - cur.start, prev = segs[i - 1];
@@ -539,7 +671,7 @@
       var i = segAt(t), list = [segs[i], segs[i - 1]];
       for (var k = 0; k < list.length; k++) {
         var s = list[k]; if (!s || !s.video) continue;
-        await seek(s.video, s.trim + clamp(t - s.start, 0, s.dur + s.tailT));
+        await seek(s.video, s.trim + clamp(t - s.start, 0, s.dur + s.tailT) * (s.rate || 1));
       }
       var cur = segs[i];
       if (cur && cur.tvideo) await seek(cur.tvideo, clamp(t - cur.start, 0, cur.tdur));
@@ -584,12 +716,28 @@
         musicGain.gain.setValueAtTime(level, t0 + fadeAt);
         musicGain.gain.linearRampToValueAtTime(0, t0 + total);
         var duck = a.createGain(); duck.gain.setValueAtTime(1, t0);
+        if (state.talk && state.talkInfo) { // music drops under the whole talk
+          var ta = state.talkInfo.start, tb = ta + state.talkInfo.dur;
+          duck.gain.setValueAtTime(1, t0 + ta); duck.gain.linearRampToValueAtTime(.25, t0 + ta + .4);
+          duck.gain.setValueAtTime(.25, t0 + tb - .1); duck.gain.linearRampToValueAtTime(1, t0 + tb + .6);
+        }
         segs.forEach(function (s) { // music drops while someone talks on camera
           if (!s.video || !s.keepSound || !s.slot.sound) return;
           duck.gain.setValueAtTime(1, t0 + s.start); duck.gain.linearRampToValueAtTime(.22, t0 + s.start + .4);
           duck.gain.setValueAtTime(.22, t0 + s.start + s.dur - .1); duck.gain.linearRampToValueAtTime(1, t0 + s.start + s.dur + .5);
         });
         ms.connect(musicGain); musicGain.connect(duck); duck.connect(master); ms.start(t0); ms.stop(t0 + total + .1); nodes.push(ms);
+      }
+      if (state.talk && state.talkInfo) {
+        // the talk's own sound, unbroken from intro to outro, lightly cleaned:
+        // cut low rumble, then even out loud and quiet words
+        var ts = a.createBufferSource(); ts.buffer = state.talk;
+        var hp = a.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 80;
+        var comp = a.createDynamicsCompressor();
+        comp.threshold.value = -24; comp.knee.value = 12; comp.ratio.value = 3; comp.attack.value = .005; comp.release.value = .25;
+        var tg = a.createGain(); tg.gain.value = 1.15;
+        ts.connect(hp); hp.connect(comp); comp.connect(tg); tg.connect(master);
+        ts.start(t0 + state.talkInfo.start); ts.stop(t0 + total); nodes.push(ts);
       }
       if (state.vo) {
         var vs = a.createBufferSource(); vs.buffer = state.vo; var vg = a.createGain(); vg.gain.value = 1;
@@ -658,12 +806,12 @@
             var v = s.video; if (!v) return;
             var from = s.start - (idx === 0 ? .2 : .1), to = s.start + s.dur + s.tailT;
             if (tt >= from && tt < to) {
-              var want = s.trim + Math.max(0, tt - s.start);
+              var rate = s.rate || 1, want = s.trim + Math.max(0, tt - s.start) * rate;
               if (v.paused && !v.ended) { var pp = v.play(); if (pp && pp.catch) pp.catch(function () {}); }
               // stay in sync by nudging speed; only hard-seek if far off (a seek blanks frames)
               var drift = want - v.currentTime;
-              if (!v.seeking && Math.abs(drift) > 1.2 && want < (v.duration || 1e9) - .1) { v.currentTime = want; v.playbackRate = 1; }
-              else if (!v.seeking) v.playbackRate = Math.abs(drift) < .04 ? 1 : clamp(1 + drift * 1.5, .6, 1.6);
+              if (!v.seeking && Math.abs(drift) > 1.2 && want < (v.duration || 1e9) - .1) { v.currentTime = want; v.playbackRate = rate; }
+              else if (!v.seeking) v.playbackRate = Math.abs(drift) < .04 ? rate : clamp(rate * (1 + drift * 1.5), .5, 1.6);
             } else if (!v.paused) v.pause();
             // pre-roll the next clip
             if (v.paused && tt < from && from - tt < 1.5 && Math.abs(v.currentTime - s.trim) > .05 && !v.seeking) v.currentTime = s.trim;
@@ -701,5 +849,5 @@
     };
   }
 
-  window.VSEngine = { create: create, TRANSITIONS: TRANSITIONS, SFX: SFX, W: W, H: H, fmtPrice: fmtPrice, specs: specs, slotCaption: slotCaption, typeName: typeName };
+  window.VSEngine = { buildCues: buildCues, create: create, TRANSITIONS: TRANSITIONS, SFX: SFX, W: W, H: H, fmtPrice: fmtPrice, specs: specs, slotCaption: slotCaption, typeName: typeName };
 })();

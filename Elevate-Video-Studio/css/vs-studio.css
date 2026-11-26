@@ -161,3 +161,31 @@ textarea{min-height:80px;resize:vertical}
 .results p{margin:0;padding:14px;font-size:14px;color:var(--soft);line-height:1.5}
 .results p button{display:inline;width:auto;padding:0;border:0;color:var(--oak);font-weight:700;text-decoration:underline}
 .results p button:hover{background:none}
+
+/* Talking tour: one take, intro / voice-over / outro markers, subtitles */
+.talk-ed{grid-column:1/-1;display:grid;grid-template-columns:150px 1fr;gap:16px;margin-top:4px;padding-top:14px;border-top:1px solid var(--line)}
+.talk-ed video{width:150px;aspect-ratio:9/16;object-fit:cover;border-radius:10px;background:var(--esp);display:block}
+.talk-ed .lbl{font-size:13px;font-weight:700;color:var(--oak);margin:0 0 6px}
+.tl{position:relative;display:flex;height:36px;border-radius:8px;overflow:hidden;cursor:pointer;background:var(--linen);touch-action:none}
+.tl span{display:block;height:100%}
+.tl .z-cam{background:var(--brown)}
+.tl .z-mid{background:repeating-linear-gradient(135deg,var(--sand) 0 8px,#E7DFD3 8px 16px)}
+.tl .ph{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--esp);pointer-events:none;transform:translateX(-1px)}
+.tl-key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--soft);margin:6px 0 10px}
+.tl-key i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.tl-key .k-cam{background:var(--brown)}
+.tl-key .k-mid{background:var(--sand)}
+.mk{display:flex;gap:8px;flex-wrap:wrap}
+.mk .btn b{font-variant-numeric:tabular-nums;margin-left:4px;color:var(--brown)}
+.subs{grid-column:1/-1;border-top:1px solid var(--line);padding-top:12px}
+.subs-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.subs-h b{flex:1;color:var(--oak);font-size:14px}
+.cues{display:grid;gap:6px;max-height:320px;overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
+.cue{display:grid;grid-template-columns:52px 1fr;gap:8px;align-items:center}
+.cue button{border:1px solid var(--line);background:var(--off);border-radius:6px;min-height:38px;font-size:12px;font-weight:700;color:var(--brown);cursor:pointer;font-variant-numeric:tabular-nums}
+.cue button:hover{background:var(--linen)}
+.cue button:focus-visible{outline:2px solid var(--brown);outline-offset:1px}
+.cue button:active{background:var(--sand)}
+.cue input[type=text]{min-height:38px;padding:8px 10px;font-size:14px}
+.cue input.ar{font-family:Almarai,sans-serif}
+@media(max-width:560px){.talk-ed{grid-template-columns:110px 1fr}.talk-ed video{width:110px}}

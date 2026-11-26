@@ -66,6 +66,30 @@ Upload your own files in **Sounds & effects** and they appear in the dropdowns:
 
 A template stays hidden from agents until you tick **Active**. The Duplicate button lets you make variations quickly.
 
+## Talking tours (one take + subtitles)
+
+For agents who film themselves talking about the property in one go. Click **+ New talking tour** in Admin → Templates for a ready-made one (talking video, six room scenes, ending), or add **+ Talking video (one take)** to any template.
+
+How the video is built:
+1. **Intro.** The agent on camera with their own sound, name and area on a lower third.
+2. **Middle.** Their voice keeps going while the room clips play. Each room gets a share of the time in proportion to its number in the template. A clip that's too short hands its time to the others; if all the footage together is still short, the clips slow down (to half speed at most) and the studio warns the agent.
+3. **Outro.** Back on camera for the call to action, with the template's CTA line.
+4. **Ending card**, as in every template.
+
+The agent sets two cuts on their take, **Intro ends here** and **Outro starts here**. Once the subtitles are in, the studio suggests both: the intro ends after the first sentence and the outro starts with the last one. The voice gets light clean-up (low rumble removed, levels evened out), and the music drops under it.
+
+**Subtitles** are written from the agent's voice by ElevenLabs Scribe: Lebanese Arabic as spoken, in Arabic script, with English and French words in Latin letters. The agent checks each line, fixes words, or clears a line to hide it, before submitting. Subtitles can be turned off per template (Admin) or per video (agent).
+
+Only the sound is sent for subtitles, as a small audio file made on the agent's phone, never the video. A take can be up to 4 minutes for subtitles; the template's "Longest allowed" sets the real limit (60s by default).
+
+### One-time setup for subtitles
+
+1. Create an ElevenLabs account and an API key (Profile → API keys). Speech to text costs about $0.40 per hour of audio, so under a cent per video.
+2. In Vercel → the website project → Settings → Environment Variables, add `ELEVENLABS_API_KEY` with that key (Production), then redeploy.
+3. Optional: `SCRIBE_MODEL` to pin a model. The default is `scribe_v2`, with `scribe_v1` as a fallback.
+
+Without the key, talking tours still work; the agent just sees "Subtitles are not set up yet".
+
 ## Approval flow
 
 | Status | Who sets it | What the agent sees |

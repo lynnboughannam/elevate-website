@@ -106,7 +106,7 @@
       save(null);
     },
     resetPassword: function (email) { return auth('recover', { email: email }); },
-    url: CFG.url, anonKey: CFG.anonKey,
+    url: CFG.url, anonKey: CFG.anonKey, token: token,
     rest: rest, upload: upload, signedUrl: signedUrl, list: list, remove: remove,
     publicUrl: function (bucket, path) { return CFG.url + '/storage/v1/object/public/' + bucket + '/' + enc(path); },
     me: async function () {

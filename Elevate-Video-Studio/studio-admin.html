@@ -88,6 +88,7 @@
       <h1>Scene <em>templates</em></h1>
       <p class="lead">Each template is an ordered list of scenes with its own duration, caption, transition and sound. Agents only see active templates.</p>
       <button class="btn btn-primary" id="newTpl" style="margin-bottom:16px">+ New template</button>
+      <button class="btn btn-outline" id="newTalkTpl" style="margin-bottom:16px">+ New talking tour</button>
       <div class="list tlist" id="tplList"></div>
     </div>
     <div id="tplEdit" class="hide">
@@ -108,7 +109,7 @@
           <p class="small muted" style="margin:4px 0 0">Tick 2+ tracks to give agents a music picker. Leave all unticked to always use the default.</p></div>
         <div class="grid g2" style="margin-top:14px">
           <div><label class="f">Default caption language</label><select id="tLang"><option value="ar">Arabic (Almarai)</option><option value="en">English</option></select></div>
-          <div></div>
+          <div><label class="f">&nbsp;</label><label class="chk"><input type="checkbox" id="tSubs"> Automatic subtitles (talking video)</label></div>
         </div>
         <div class="grid g2" style="margin-top:6px">
           <label class="chk"><input type="checkbox" id="tActive"> Active (visible to agents)</label>
@@ -117,12 +118,13 @@
       </div>
       <div class="card step">
         <div style="display:flex;align-items:center;gap:10px"><h2 style="flex:1">Scenes</h2><span class="small muted">Total <span class="tpl-total" id="tTotal"></span></span></div>
-        <p class="small muted" style="margin:0">“Clip” scenes are filled by the agent (the agent CTA is the agent filming themselves, voice kept, music ducks). “Title card” and “Ending (template)” are generated from the listing. The transition is how a scene comes in.</p>
+        <p class="small muted" style="margin:0">A “Talking video” scene makes the template a talking tour: the agent films one take, appears on camera at the start and end, and every clip scene plays under their voice in the middle, sized to fit the talk. “Clip” scenes are filled by the agent (the agent CTA is the agent filming themselves, voice kept, music ducks). “Title card” and “Ending (template)” are generated from the listing. The transition is how a scene comes in.</p>
         <div class="ed-slots" id="edSlots"></div>
         <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
           <button class="btn btn-outline btn-sm" data-add="clip">+ Clip scene</button>
           <button class="btn btn-outline btn-sm" data-add="title">+ Title card</button>
           <button class="btn btn-outline btn-sm" data-add="agentcta">+ Agent CTA (on camera)</button>
+          <button class="btn btn-outline btn-sm" data-add="talk">+ Talking video (one take)</button>
           <button class="btn btn-outline btn-sm" data-add="cta">+ Ending (template)</button>
         </div>
       </div>
@@ -328,7 +330,11 @@
     templates = await S.rest('vs_templates?select=*&order=sort_order.asc,created_at.asc');
     renderTplList();
   }
-  function total(cfg) { return (cfg.slots || []).reduce(function (a, s) { return a + (+s.duration || 0); }, 0); }
+  // In a talking tour the clip scenes play inside the talk, so they add no time.
+  function total(cfg) {
+    var talk = (cfg.slots || []).some(function (s) { return s.kind === 'talk'; });
+    return (cfg.slots || []).reduce(function (a, s) { return a + (talk && s.kind === 'clip' ? 0 : (+s.duration || 0)); }, 0);
+  }
   function renderTplList() {
     $('tplList').innerHTML = templates.map(function (t) {
       return '<div class="row"><div><h4>' + esc(t.name) + ' ' + (t.active ? '<span class="badge b-approved">Active</span>' : '<span class="badge b-rejected">Hidden</span>') + '</h4>' +
@@ -340,6 +346,8 @@
   }
   var uid = function () { return 's' + Math.random().toString(36).slice(2, 8); };
   function blankSlot(kind) {
+    if (kind === 'talk') return { id: uid(), label: 'Your talking video', kind: 'talk', required: true, duration: 60, overlay: 'agent',
+      caption: 'Send me the reference on WhatsApp', caption_ar: 'ابعتلي رقم المرجع على واتساب', transition: 'fade', sfx: 'builtin:chime', motion: 'none' };
     if (kind === 'agentcta') return { id: uid(), label: 'Call to action (you on camera)', kind: 'clip', required: true, duration: 10, fit_clip: true, sound: true,
       overlay: 'agent', caption: 'Send me the reference on WhatsApp', caption_ar: 'ابعتلي رقم المرجع على واتساب', transition: 'fade', sfx: 'none', motion: 'none' };
     return { id: uid(), label: kind === 'cta' ? 'Ending' : kind === 'title' ? 'Title card' : 'New scene', kind: kind, required: kind !== 'clip', duration: kind === 'clip' ? 3.5 : 4,
@@ -348,6 +356,20 @@
   $('newTpl').onclick = function () {
     edit({ id: null, name: 'New template', description: '', active: false, sort_order: templates.length + 1,
       config: { music: null, music_choices: [], lang: 'ar', music_volume: .55, keep_clip_sound: false, voiceover: 'optional', slots: [Object.assign(blankSlot('clip'), { id: 'intro', label: 'Introduction', overlay: 'listing', required: true, sfx: 'builtin:chime' }), blankSlot('clip'), blankSlot('agentcta'), blankSlot('cta')] } });
+  };
+  $('newTalkTpl').onclick = function () {
+    function room(label, en, ar, w, extra) { return Object.assign(blankSlot('clip'), { label: label, caption: en, caption_ar: ar, duration: w, required: false }, extra || {}); }
+    edit({ id: null, name: 'Talking Tour', description: 'Film yourself in one take; your voice plays over the rooms, with subtitles', active: false, sort_order: templates.length + 1,
+      config: { music: null, music_choices: [], lang: 'ar', music_volume: .5, keep_clip_sound: false, voiceover: 'off', subtitles: true, slots: [
+        blankSlot('talk'),
+        room('First look', '', '', 4, { id: 'intro', overlay: 'listing', required: true, sfx: 'builtin:chime' }),
+        room('Living room', 'Living', 'المعيشة', 3.5),
+        room('Kitchen', 'Kitchen', 'المطبخ', 3.5),
+        room('Bedrooms', 'Bedrooms', 'غرف النوم', 4, { transition: 'wipe' }),
+        room('Bathroom', 'Bathroom', 'الحمّام', 3),
+        room('Terrace / view', 'The view', 'المنظر', 4, { transition: 'leak', sfx: 'builtin:shimmer' }),
+        blankSlot('cta')
+      ] } });
   };
   $('backTpl').onclick = function () { $('tplEdit').classList.add('hide'); $('tplListView').classList.remove('hide'); loadTemplates(); };
   function edit(t) {
@@ -358,6 +380,7 @@
     $('tMusic').innerHTML = '<option value="">No music</option>' + assets.music.map(function (p) { return '<option value="' + esc(p) + '">' + esc(niceName(p)) + '</option>'; }).join('');
     $('tMusic').value = editing.config.music || '';
     $('tLang').value = editing.config.lang || 'ar';
+    $('tSubs').checked = editing.config.subtitles !== false;
     var ch = editing.config.music_choices || [];
     $('tChoices').innerHTML = assets.music.length ? assets.music.map(function (p) {
       return '<label><input type="checkbox" value="' + esc(p) + '"' + (ch.indexOf(p) > -1 ? ' checked' : '') + '> ' + esc(niceName(p)) + '</label>';
@@ -376,11 +399,12 @@
     var sl = editing.config.slots, TR = trOpts(), SX = sfxOpts();
     $('tTotal').textContent = '~' + total(editing.config).toFixed(1) + 's';
     $('edSlots').innerHTML = sl.map(function (s, i) {
-      var kindName = s.kind === 'clip' ? (s.overlay === 'agent' ? 'Clip · agent CTA' : 'Clip') : s.kind === 'title' ? 'Title card' : 'Ending (template)';
+      var talkTpl = sl.some(function (x) { return x.kind === 'talk'; });
+      var kindName = s.kind === 'talk' ? 'Talking video' : s.kind === 'clip' ? (s.overlay === 'agent' ? 'Clip · agent CTA' : talkTpl ? 'Clip · under the voice' : 'Clip') : s.kind === 'title' ? 'Title card' : 'Ending (template)';
       return '<div class="ed-slot" data-i="' + i + '"><div class="hd"><span class="idx label">' + String(i + 1).padStart(2, '0') + ' · ' + kindName + '</span><b></b>' +
         '<button class="ico" data-mv="-1" title="Move up">↑</button><button class="ico" data-mv="1" title="Move down">↓</button><button class="ico" data-rm title="Remove">✕</button></div>' +
         '<div class="g"><div><label class="f">Scene name (agents see)</label><input type="text" data-k="label" value="' + esc(s.label) + '"></div>' +
-        '<div><label class="f">Seconds</label><input type="number" data-k="duration" min="1" max="20" step="0.5" value="' + s.duration + '"></div>' +
+        '<div><label class="f">' + (s.kind === 'talk' ? 'Longest allowed (s)' : talkTpl && s.kind === 'clip' ? 'Share of the middle' : 'Seconds') + '</label><input type="number" data-k="duration" min="1" max="' + (s.kind === 'talk' ? 180 : 20) + '" step="' + (s.kind === 'talk' ? 5 : 0.5) + '" value="' + s.duration + '"></div>' +
         '<div><label class="f">Comes in with</label><select data-k="transition">' + opts(TR, s.transition) + '</select></div>' +
         '<div><label class="f">Sound <button class="btn-ghost" data-test style="border:0;background:none;cursor:pointer;color:var(--brown);font-weight:700">▶ test</button></label><select data-k="sfx">' + opts(SX, s.sfx) + '</select></div></div>' +
         '<div class="g2b">' +
@@ -390,10 +414,12 @@
             '<div><label class="chk" style="min-height:24px"><input type="checkbox" data-k="required"' + (s.required ? ' checked' : '') + '> Required</label>' +
             '<label class="chk" style="min-height:24px"><input type="checkbox" data-k="sound"' + (s.sound ? ' checked' : '') + '> Keep clip voice</label>' +
             '<label class="chk" style="min-height:24px"><input type="checkbox" data-k="fit_clip"' + (s.fit_clip ? ' checked' : '') + '> Full clip (max = seconds)</label></div>'
+          : s.kind === 'talk'
+          ? '<div style="grid-column:span 3" class="small muted">The agent films one take. They are on camera until “intro ends” and after “outro starts”; in between, the clip scenes play under their voice, each getting a share of the time in proportion to its number. The lines below show during the outro.</div>'
           : '<div></div><div></div><div></div>') +
         '<div></div></div>' +
-        '<div class="g3b"><div><label class="f">' + (s.kind === 'clip' ? 'Caption (English)' : s.kind === 'cta' ? 'CTA line (English)' : 'Headline (English, blank = area)') + '</label><input type="text" data-k="caption" value="' + esc(s.caption || '') + '"></div>' +
-        '<div><label class="f">' + (s.kind === 'clip' ? 'Caption (Arabic)' : s.kind === 'cta' ? 'CTA line (Arabic)' : 'Headline (Arabic)') + '</label><input type="text" class="ar" dir="rtl" data-k="caption_ar" value="' + esc(s.caption_ar || '') + '"></div></div>' +
+        '<div class="g3b"><div><label class="f">' + (s.kind === 'talk' ? 'CTA line in the outro (English)' : s.kind === 'clip' ? 'Caption (English)' : s.kind === 'cta' ? 'CTA line (English)' : 'Headline (English, blank = area)') + '</label><input type="text" data-k="caption" value="' + esc(s.caption || '') + '"></div>' +
+        '<div><label class="f">' + (s.kind === 'talk' ? 'CTA line in the outro (Arabic)' : s.kind === 'clip' ? 'Caption (Arabic)' : s.kind === 'cta' ? 'CTA line (Arabic)' : 'Headline (Arabic)') + '</label><input type="text" class="ar" dir="rtl" data-k="caption_ar" value="' + esc(s.caption_ar || '') + '"></div></div>' +
         '</div>';
     }).join('');
     $('edSlots').querySelectorAll('.ed-slot').forEach(function (box) {
@@ -415,6 +441,10 @@
   document.querySelectorAll('[data-add]').forEach(function (b) {
     b.onclick = function () {
       var sl = editing.config.slots, s = blankSlot(b.dataset.add);
+      if (s.kind === 'talk') {
+        if (sl.some(function (x) { return x.kind === 'talk'; })) { toast('A template can have only one talking video.'); return; }
+        sl.unshift(s); renderEdSlots(); return;
+      }
       var ctaAt = sl.findIndex(function (x) { return x.kind === 'cta'; });
       if (b.dataset.add !== 'cta' && b.dataset.add !== 'title' && ctaAt > -1) sl.splice(ctaAt, 0, s); else sl.push(s);
       renderEdSlots();
@@ -427,10 +457,13 @@
     editing.config.voiceover = $('tVo').value; editing.config.keep_clip_sound = $('tKeep').checked;
     editing.config.music = $('tMusic').value || null; editing.config.music_volume = +$('tVol').value;
     editing.config.lang = $('tLang').value;
+    editing.config.subtitles = $('tSubs').checked;
     editing.config.music_choices = Array.from($('tChoices').querySelectorAll('input:checked')).map(function (i) { return i.value; });
     // unique, slug-safe slot ids
     var seen = {};
     editing.config.slots.forEach(function (s) { if (!s.id || seen[s.id]) s.id = uid(); seen[s.id] = 1; s.duration = Math.max(1, +s.duration || 3); });
+    // the agent CTA clip makes no sense under a talk (the talk ends with its own)
+    if (editing.config.slots.some(function (s) { return s.kind === 'talk'; })) editing.config.voiceover = 'off';
     return { name: editing.name, description: editing.description, active: editing.active, sort_order: editing.sort_order, config: editing.config };
   }
   $('saveTpl').onclick = async function () {
